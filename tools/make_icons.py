@@ -371,7 +371,83 @@ def _circle(T, x, y, r):
     return (px / S - r, py / S - r, px / S + r, py / S + r)
 
 
+# --- Game pass images (Roblox crops these to a circle: keep content inside radius 0.45) --------
+
+def badge_text(img, text, center, height, fill, stroke):
+    from PIL import ImageFont
+
+    font = ImageFont.truetype(TITLE_FONT, int(height * S), index=TITLE_FONT_INDEX)
+    d = ImageDraw.Draw(img)
+    box_ = d.textbbox((0, 0), text, font=font, stroke_width=int(0.012 * S))
+    w, h = box_[2] - box_[0], box_[3] - box_[1]
+    at = (center[0] * S - w / 2 - box_[0], center[1] * S - h / 2 - box_[1])
+    d.text(at, text, font=font, fill=fill, stroke_width=int(0.012 * S), stroke_fill=stroke)
+    return img
+
+
+def pedestal(img, x, base_y, width, height):
+    def draw(d):
+        d.rectangle(box(x - width / 2, base_y - height, x + width / 2, base_y), fill=(214, 214, 220))
+        d.rectangle(box(x - width / 2 - 0.015, base_y - height - 0.025, x + width / 2 + 0.015, base_y - height), fill=(238, 238, 244))
+        d.rectangle(box(x - width / 2 - 0.015, base_y - 0.02, x + width / 2 + 0.015, base_y + 0.005), fill=(180, 180, 188))
+        d.rectangle(box(x + width / 2 - 0.03, base_y - height, x + width / 2, base_y), fill=(180, 180, 190))
+
+    return paste(img, draw)
+
+
+def pass_deluxe_base():
+    canvas(2048, 2048)
+    img = radial((0.5, 0.35), (34, 110, 120), (4, 14, 22), radius=0.75)
+    img = specks(img, 80)
+    # Three pedestals, each with a glowing relic in its rarity colour.
+    for x, h, color in ((0.27, 0.2, (70, 140, 255)), (0.5, 0.27, (255, 190, 40)), (0.73, 0.2, (170, 90, 255))):
+        top = 0.78 - h - 0.025
+        img = glow(img, lambda d, x=x, top=top, c=color: d.ellipse(box(x - 0.13, top - 0.22, x + 0.13, top + 0.02), fill=c), 0.04, 1.1)
+        img = pedestal(img, x, 0.78, 0.15, h)
+        img = paste(img, lambda d, x=x, top=top, c=color: d.ellipse(box(x - 0.055, top - 0.12, x + 0.055, top - 0.01), fill=tuple(min(255, v + 60) for v in c)))
+    # Floor line.
+    img = paste(img, lambda d: d.rectangle(box(0.1, 0.78, 0.9, 0.8), fill=(120, 90, 60)))
+    # "+10" badge, top right of centre.
+    img = glow(img, lambda d: d.ellipse(box(0.56, 0.1, 0.84, 0.38), fill=(60, 160, 70)), 0.03)
+    img = paste(img, lambda d: d.ellipse(box(0.58, 0.12, 0.82, 0.36), fill=(70, 190, 90)))
+    img = badge_text(img, "+10", (0.70, 0.24), 0.13, (255, 255, 255), (20, 70, 30))
+    save(vignette(img, 0.5), "pass_deluxe_base.png", (512, 512))
+
+
+def pass_vip():
+    canvas(2048, 2048)
+    img = radial((0.5, 0.4), (60, 50, 20), (10, 8, 4), radius=0.75)
+    img = light_rays(img, (0.5, -0.2), 6, (255, 220, 140), 22)
+    # Brass helmet, smaller than the icon's so the banner fits inside the circle.
+    cx, cy, r = 0.5, 0.45, 0.25
+    dome = radial((cx - 0.09, cy - 0.11), (250, 214, 125), (80, 50, 18), radius=r * 1.5, power=1.1)
+    mask = Image.new("L", (CW, CH), 0)
+    ImageDraw.Draw(mask).ellipse(box(cx - r, cy - r, cx + r, cy + r), fill=255)
+    img.paste(dome, (0, 0), mask)
+    wr = 0.13
+    img = paste(img, lambda d: d.ellipse(box(cx - wr - 0.02, cy - wr - 0.02, cx + wr + 0.02, cy + wr + 0.02), fill=(205, 160, 80)))
+    glass = radial((cx, cy + 0.03), (30, 90, 100), (6, 22, 28), radius=wr * 1.3)
+    gmask = Image.new("L", (CW, CH), 0)
+    ImageDraw.Draw(gmask).ellipse(box(cx - wr, cy - wr, cx + wr, cy + wr), fill=255)
+    img.paste(glass, (0, 0), gmask)
+    img = paste(img, lambda d: d.arc(box(cx - wr * 0.8, cy - wr * 0.8, cx + wr * 0.8, cy + wr * 0.8), 200, 250, fill=(220, 250, 255, 200), width=int(0.012 * S)))
+    # Gold VIP banner across the bottom of the helmet.
+    img = glow(img, lambda d: d.rounded_rectangle(box(0.2, 0.62, 0.8, 0.8), radius=0.04 * S, fill=(160, 110, 20)), 0.03)
+    img = paste(img, lambda d: d.rounded_rectangle(box(0.22, 0.63, 0.78, 0.79), radius=0.035 * S, fill=(255, 200, 60), outline=(150, 100, 20), width=int(0.01 * S)))
+    img = badge_text(img, "VIP", (0.5, 0.71), 0.12, (255, 255, 255), (130, 80, 10))
+    # Pearls and sparkles.
+    for x, y, rr in ((0.27, 0.3, 0.035), (0.75, 0.33, 0.03), (0.7, 0.2, 0.022)):
+        img = paste(img, lambda d, x=x, y=y, rr=rr: d.ellipse(box(x - rr, y - rr, x + rr, y + rr), fill=(245, 240, 235)))
+        img = paste(img, lambda d, x=x, y=y, rr=rr: d.ellipse(box(x - rr * 0.5, y - rr * 0.6, x - rr * 0.1, y - rr * 0.2), fill=(255, 255, 255)))
+    for x, y, rr in ((0.3, 0.17, 0.03), (0.78, 0.5, 0.025), (0.22, 0.52, 0.02)):
+        img = paste(img, lambda d, x=x, y=y, rr=rr: d.polygon([P(x, y - rr), P(x + rr * 0.25, y), P(x, y + rr), P(x - rr * 0.25, y)], fill=(255, 240, 180)))
+        img = paste(img, lambda d, x=x, y=y, rr=rr: d.polygon([P(x - rr, y), P(x, y + rr * 0.25), P(x + rr, y), P(x, y - rr * 0.25)], fill=(255, 240, 180)))
+    save(vignette(img, 0.5), "pass_vip_diver.png", (512, 512))
+
+
 if __name__ == "__main__":
     warden()
     helmet()
     thumbnail()
+    pass_deluxe_base()
+    pass_vip()
