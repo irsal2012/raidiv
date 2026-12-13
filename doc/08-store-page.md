@@ -1,6 +1,6 @@
 # 08: Store Page Copy
 
-Ready to paste into Studio → File → Experience Settings → Basic Info → Description (paste the text between the ``` lines, max 1,000 characters). Follows doc/05 §3: hook first, then what's new, then how to play. Keep it accurate: don't promise content that isn't in the game yet.
+Ready to paste into Creator Hub → Deep Salvage → Publish settings → Game details (paste the text between the ``` lines, max 1,000 characters). Follows doc/05 §3: hook first, then what's new, then how to play. Keep it accurate: don't promise content that isn't in the game yet.
 
 ## Title
 
@@ -16,9 +16,10 @@ Dive, loot, survive: can you make it back up?
 Plunge into a flooded harbor city, grab glowing relics, and get out before your air runs dry... or something down there finds you.
 
 🌊 NEW LAYOUT EVERY DAY: the Harbor rearranges itself daily, with a new current (rarer loot, glowing tides, calm waters...)
-👀 3 CREATURES: the Drifter hunts your lamp, the Lurker strikes at noise, the Warden hunts heavy loot
-🤝 SQUAD UP: dive with up to 4 friends, revive each other, ping relics and danger
-📖 30 RELICS + rare mutations to collect
+👀 4 CREATURES: the Stinger zaps, the Drifter hunts your lamp, the Lurker strikes at noise, the Warden hunts heavy loot
+⚔️ FIGHT BACK: earn Coins for weapons, power-ups and bigger backpacks
+🤝 SQUAD UP: squads of up to 4, revive each other, ping danger
+📖 66 FINDS + rare mutations to collect
 🏛️ YOUR OWN BASE: show off your best finds to everyone
 
 HOW TO PLAY
@@ -27,7 +28,7 @@ HOW TO PLAY
 • Sell at the gold counter, gear up at the SHOP, dive deeper
 
 CONTROLS
-Space / C: swim up / down · Shift: sprint · F: lamp · G: ping · X: drop relic · H: hide UI for clips
+Space / C: up / down · Click: attack · Shift: sprint · F: lamp · G: ping · X: drop relic
 (Mobile: on-screen buttons)
 ```
 
@@ -51,7 +52,7 @@ Upload both on the start place: Creator Hub → Deep Salvage → Configure → P
 
 ## Before going public
 
-- Content maturity questionnaire answered for the **current** content (Creator Hub → Audience)
-- Max Players = 16 (so every player gets a base plot)
+- Content maturity questionnaire answered for the **current** content (Creator Hub → Publish settings → Content ratings)
+- Max Players = 5 (so every player gets a base plot)
 - Robux item IDs pasted into `src/shared/Config/Monetization.luau`, or those items stay hidden
 - The Phase 5 soft-launch targets in doc/03 are what decide when to go wider
