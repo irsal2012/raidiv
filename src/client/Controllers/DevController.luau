@@ -1,6 +1,6 @@
 --!strict
--- Studio-only test shortcuts: P grants Coins, K summons the Warden in your room (see server DevService, which enforces
--- Studio-only on its side too). Does nothing in the published game.
+-- Studio-only test shortcuts: P grants Coins, K summons the Warden in your room, L previews
+-- the restart countdown (see server DevService, which enforces Studio-only on its side too). Does nothing in the published game.
 
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -29,6 +29,14 @@ function DevController.start()
 		end
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.K)
+
+	local restart = Remotes.get("DevRestart")
+	ContextActionService:BindAction("DevRestart", function(_, inputState: Enum.UserInputState)
+		if inputState == Enum.UserInputState.Begin then
+			restart:FireServer()
+		end
+		return Enum.ContextActionResult.Pass
+	end, false, Enum.KeyCode.L)
 end
 
 return DevController

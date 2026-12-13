@@ -8,6 +8,7 @@ local Relics = require("../src/shared/Config/Relics")
 local Gear = require("../src/shared/Config/Gear")
 local BackpackConfig = require("../src/shared/Config/Backpack")
 local Backpack = require("../src/shared/Logic/Backpack")
+local RestartNotice = require("../src/shared/Logic/RestartNotice")
 local Migrations = require("../src/shared/Logic/Migrations")
 local FloorLoot = require("../src/shared/Logic/FloorLoot")
 local ZoneLoot = require("../src/shared/Config/Zone")
@@ -947,6 +948,21 @@ test("every pass cosmetic has a pass, a price, and a place in the shop", functio
 	for _, key in MonetizationConfig.PassOrder do
 		assert(passes[key] and passes[key].price > 0, `{key} is in PassOrder but not a pass`)
 	end
+end)
+
+test("the restart banner counts down, warns divers, and goes away", function()
+	local function says(seconds: number, maintenance: boolean, diving: boolean, expected: string, urgent: boolean)
+		local text, isUrgent = RestartNotice.describe(seconds, maintenance, diving)
+		assert(text and string.find(text, expected, 1, true), `{seconds}: {text} should say "{expected}"`)
+		assert(isUrgent == urgent, `{seconds}: wrong urgency`)
+	end
+	says(600, false, true, "Update in 10:00! Climb out", false)
+	says(600, true, false, "Restart in 10:00. Your things are saved", false)
+	says(64.2, false, false, "1:05. Don't dive now", false)
+	says(5, false, true, "0:05! Climb out", true)
+	says(0, false, true, "any moment! Climb out now", true)
+	says(-30, false, false, "any moment", true)
+	assert(RestartNotice.describe(-61, false, true) == nil, "the banner never goes away")
 end)
 
 print(`{passed} passed, {failed} failed`)

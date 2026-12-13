@@ -4,12 +4,14 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage.Shared
 local Remotes = require(Shared.Net.Remotes)
 local RateLimiter = require(script.Parent.Parent.Util.RateLimiter)
 
 local GRANT_COINS = 5000
+local RESTART_PREVIEW_SECONDS = 150 -- long enough to see every stage of the banner
 
 local DevService = {}
 
@@ -42,7 +44,13 @@ function DevService.start()
 		end
 		services.CreatureService.summonWarden(room)
 	end)
-	print("[Dev] Studio shortcuts on: P for Coins, K (while diving) summons the Warden")
+	-- Nothing restarts: this only shows the banner, because Studio never gets Roblox's event.
+	Remotes.get("DevRestart").OnServerEvent:Connect(function(player)
+		if RunService:IsStudio() and allowGrant(player) then
+			services.RestartService.schedule(Workspace:GetServerTimeNow() + RESTART_PREVIEW_SECONDS, false)
+		end
+	end)
+	print("[Dev] Studio shortcuts on: P for Coins, K (while diving) summons the Warden, L previews a restart")
 end
 
 return DevService

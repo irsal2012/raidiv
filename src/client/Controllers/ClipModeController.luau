@@ -21,6 +21,7 @@ local HIDDEN_GUIS = {
 	InventoryNote = true,
 	Combat = true,
 	RareFind = true,
+	Restart = true,
 	ContextActionGui = true, -- Roblox's action buttons (Sprint, Lamp, Ping, Drop)
 }
 

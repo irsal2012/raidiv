@@ -27,6 +27,7 @@ local OUR_GUIS = {
 	InventoryNote = true,
 	Combat = true,
 	RareFind = true,
+	Restart = true,
 }
 
 local UIScaleController = {}

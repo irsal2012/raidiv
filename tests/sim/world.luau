@@ -151,6 +151,7 @@ local SIGNALS: { [string]: boolean } = {}
 for _, name in
 	{
 		"ChildAdded",
+		"ServerRestartScheduled",
 		"ChildRemoved",
 		"DescendantAdded",
 		"DescendantRemoving",

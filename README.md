@@ -2,7 +2,7 @@
 
 A co-op underwater extraction game for Roblox (13+). Squads of 1–4 dive into a flooded, sealed-off city, grab valuable relics, and try to get back to the surface before their oxygen runs out or something down there finds them.
 
-**Status:** Grey-box game with Phase 1–3 systems in code: a seeded zone generator, 4 creatures you can fight, weapons and power-ups, giant clams, rooms where everything on the floor can be taken, squads with revive and pings, saving, a collection book, player bases, daily currents, a tutorial, sonar, a shop with safe Robux handling, anti-cheat flags, and audio plumbing. Lint, format, 57 unit tests and strict type checks run in CI, and `tests/sim` plays the real code through in a simulated engine. Most of it has **not yet been playtested** in Studio. See [doc/06-build-plan.md](doc/06-build-plan.md).
+**Status:** Grey-box game with Phase 1–3 systems in code: a seeded zone generator, 4 creatures you can fight, weapons and power-ups, giant clams, rooms where everything on the floor can be taken, squads with revive and pings, saving, a collection book, player bases, daily currents, a tutorial, sonar, a shop with safe Robux handling, anti-cheat flags, and audio plumbing. Lint, format, 58 unit tests and strict type checks run in CI, and `tests/sim` plays the real code through in a simulated engine. Most of it has **not yet been playtested** in Studio. See [doc/06-build-plan.md](doc/06-build-plan.md).
 
 ## Quick start
 
@@ -42,6 +42,7 @@ Press **Play**. For co-op, use **Test → Clients and Servers** with 2–4 playe
 | Hide UI (clip mode) | H | | |
 | **Studio only:** +5000 Coins | P | | |
 | **Studio only:** summon the Warden in your room (while diving) | K | | |
+| **Studio only:** preview the server restart countdown | L | | |
 
 Climb the yellow ladder out of the shaft to extract. Pick relics to sell at the gold counter, spend Coins at the SHOP building (power-ups, weapons, backpacks, looks; the two stands beside the shaft open the same window), and use the SQUAD, ITEMS, BOOK and SHOP buttons on the left. To replay the new-player tutorial in Studio, add a boolean attribute `ForceTutorial` to Workspace. To reproduce a zone layout, add a number attribute `ZoneSeed`. To try every Robux cosmetic in Studio before its pass exists, add a boolean attribute `PreviewPasses` (ignored in the live game).
 

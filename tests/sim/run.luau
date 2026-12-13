@@ -817,6 +817,38 @@ World.step(6)
 check(bob.Character.Humanoid.Health > 0, "Bob respawns")
 
 -- ----------------------------------------------------------------------------------------------------
+section("A scheduled restart")
+do
+	local notice = gui:FindFirstChild("Restart")
+	local function says(text: string): boolean
+		return notice.Enabled and string.find(notice.Banner.Message.Text, text, 1, true) ~= nil
+	end
+	local function scheduleIn(seconds: number, reason: string)
+		local at = { UnixTimestampMillis = (workspace:GetServerTimeNow() + seconds) * 1000 }
+		World.fire(World.game, "ServerRestartScheduled", at, roblox.Enum.CloseReason[reason], {})
+		World.step(0.5)
+	end
+	check(notice and not notice.Enabled, "no banner until a restart is scheduled")
+	scheduleIn(300, "DeveloperUpdate")
+	check(says("Update in 5:00") and says("Your things are saved"), "players on the surface see the countdown")
+	toDive(alice)
+	safe(alice)
+	World.step(0.5)
+	check(says("Climb out to keep your loot"), "divers are told to climb out")
+	surface(alice)
+	check(says("Your things are saved"), "and it calms down once they're out")
+	scheduleIn(100, "RobloxMaintenance")
+	check(says("Restart in 1:40. Don't dive now"), "a new time replaces the old one")
+	World.step(50)
+	check(says("Restart in 0:"), "it keeps counting")
+	World.step(120)
+	check(not notice.Enabled, "if the restart never comes, the banner goes away")
+	World.fireRemote(alice, "DevRestart")
+	World.step(0.5)
+	check(not notice.Enabled, "players can't fake a restart with the Studio shortcut")
+end
+
+-- ----------------------------------------------------------------------------------------------------
 section("Ten minutes of three busy divers")
 local divers = { alice, bob, cara }
 local random = World.Random.new(99)

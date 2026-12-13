@@ -49,6 +49,7 @@
 --   RareFind             server -> client  (finder: string, relicKey: string, mutation: string?, mine: boolean)
 --   DevGrant             client -> server  ()   Studio-only test Coins
 --   DevWarden            client -> server  ()   Studio-only: summon the Warden in your room
+--   DevRestart           client -> server  ()   Studio-only: preview the restart countdown
 --   InviteSent           client -> server  (count: number)   analytics only
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -102,6 +103,7 @@ local NAMES = {
 	"RareFind",
 	"DevGrant",
 	"DevWarden",
+	"DevRestart",
 	"InviteSent",
 }
 local FOLDER_NAME = "Remotes"
