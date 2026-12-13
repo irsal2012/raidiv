@@ -10,7 +10,6 @@ local StarterGui = game:GetService("StarterGui")
 
 local HIDDEN_GUIS = {
 	Hud = true,
-	Upgrades = true,
 	Squad = true,
 	Collection = true,
 	DisplayPicker = true,
@@ -20,7 +19,6 @@ local HIDDEN_GUIS = {
 	Sell = true,
 	Inventory = true,
 	InventoryNote = true,
-	Arsenal = true,
 	Combat = true,
 	RareFind = true,
 	ContextActionGui = true, -- Roblox's action buttons (Sprint, Lamp, Ping, Drop)

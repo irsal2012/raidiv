@@ -79,6 +79,60 @@ function Ui.button(parent: Instance, text: string, color: Color3, position: UDim
 	return button
 end
 
+-- Money -------------------------------------------------------------------------------------------
+
+-- The Coin symbol: the same drawn gold coin everywhere, so it looks alike on every device.
+function Ui.coin(parent: Instance, position: UDim2, size: number): Frame
+	local coin = Ui.frame(parent, position, UDim2.fromOffset(size, size), Ui.Gold)
+	coin.Name = "Coin"
+	local corner = coin:FindFirstChildOfClass("UICorner") :: UICorner
+	corner.CornerRadius = UDim.new(0.5, 0)
+	local rim = Instance.new("UIStroke")
+	rim.Color = Color3.fromRGB(190, 140, 30)
+	rim.Thickness = math.max(1, size / 14)
+	rim.Parent = coin
+	local mark = Ui.label(coin, "C", UDim2.new(), UDim2.fromScale(1, 1), Color3.fromRGB(150, 100, 20))
+	mark.Font = Enum.Font.GothamBlack
+	mark.TextXAlignment = Enum.TextXAlignment.Center
+	return coin
+end
+
+-- The Coin symbol followed by an amount, as tall as `size`. Returns a setter; nil hides it.
+function Ui.amount(parent: Instance, position: UDim2, size: UDim2, align: Enum.TextXAlignment?): (text: string?) -> ()
+	local holder = Ui.frame(parent, position, size)
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = if align == Enum.TextXAlignment.Right
+		then Enum.HorizontalAlignment.Right
+		else Enum.HorizontalAlignment.Left
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 5)
+	layout.Parent = holder
+	local height = size.Y.Offset
+	Ui.coin(holder, UDim2.new(), height - 2).LayoutOrder = 1
+	local label = Ui.label(holder, "", UDim2.new(), UDim2.new(0, 0, 1, 0), Ui.Gold)
+	label.LayoutOrder = 2
+	label.TextScaled = false
+	label.TextSize = height
+	label.AutomaticSize = Enum.AutomaticSize.X
+	return function(text: string?)
+		holder.Visible = text ~= nil
+		label.Text = text or ""
+	end
+end
+
+-- A button whose label is a price in Coins.
+function Ui.priceButton(parent: Instance, price: string, color: Color3, position: UDim2, size: UDim2): TextButton
+	local button = Ui.button(parent, price, color, position, size)
+	button.Name = "CoinButton"
+	local padding = button:FindFirstChildOfClass("UIPadding") :: UIPadding
+	padding.PaddingLeft = UDim.new(0, 38)
+	local coin = Ui.coin(button, UDim2.new(0, -31, 0.5, 0), 24) -- in the space left of the number
+	coin.AnchorPoint = Vector2.new(0, 0.5)
+	return button
+end
+
 function Ui.scroller(parent: Instance, position: UDim2, size: UDim2, gap: number): ScrollingFrame
 	local list = Instance.new("ScrollingFrame")
 	list.BackgroundTransparency = 1

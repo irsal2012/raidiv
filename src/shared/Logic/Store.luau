@@ -1,29 +1,70 @@
 --!strict
--- Pure store rules: receipts, cosmetics and the VIP daily bonus. No Roblox APIs and no
--- requires, so it runs under Lune tests. All functions mutate the profile data they're given.
+-- Pure store rules: Robux receipts, cosmetics and the VIP daily bonus. No Roblox APIs and no
+-- requires, so it runs under Lune tests. Functions record ownership in the profile data they're
+-- given but never touch Coins: they return the amount, and the caller adds or charges it in the
+-- same step (no yields in between).
 
-export type ReceiptOutcome = "granted" | "duplicate" | "unknown_product"
-export type CosmeticOutcome = "ok" | "owned" | "not_owned" | "unknown" | "not_enough_pearls" | "robux_only"
+export type ReceiptOutcome = "granted" | "already_owned" | "duplicate" | "unknown_product"
+export type CosmeticOutcome = "ok" | "owned" | "not_owned" | "unknown" | "not_enough_coins" | "robux_only"
 
 -- Game passes the player owns, as confirmed by Roblox on the server.
 export type Passes = { [string]: boolean }
 
 local Store = {}
 
--- Applies a developer-product receipt at most once. The purchase id is recorded in the same
--- change as the grant, so a retried receipt can never grant twice.
-function Store.applyReceipt(data: any, purchaseId: string, productId: number, packs: { any }): (ReceiptOutcome, number?)
-	if data.purchases[purchaseId] then
-		return "duplicate", nil
-	end
-	for _, pack in packs do
-		if pack.id ~= 0 and pack.id == productId then
-			data.pearls += pack.pearls
-			data.purchases[purchaseId] = true
-			return "granted", pack.pearls
+function Store.findProduct(products: { any }, key: string): any?
+	for _, product in products do
+		if product.key == key then
+			return product
 		end
 	end
-	return "unknown_product", nil
+	return nil
+end
+
+-- Whether the player already has what a product sells. Coin packs can be bought again and again.
+function Store.ownsProduct(data: any, product: any): boolean
+	if product.kind == "weapon" then
+		return data.weapons.owned[product.item] == true
+	elseif product.kind == "backpack" then
+		return (data.backpack or 0) >= product.slots
+	end
+	return false
+end
+
+-- Applies a developer-product receipt at most once. The purchase id is recorded in the same
+-- change as the grant, so a retried receipt can never grant twice. Returns the outcome, the
+-- product, and the Coins the caller must add.
+--
+-- "already_owned": they paid for a permanent item they got some other way while the purchase was
+-- going through. Nobody pays for nothing, so they get its Coin price (`coinPrice`) instead.
+function Store.applyReceipt(
+	data: any,
+	purchaseId: string,
+	productId: number,
+	products: { any },
+	coinPrice: (product: any) -> number
+): (ReceiptOutcome, any?, number)
+	if data.purchases[purchaseId] then
+		return "duplicate", nil, 0
+	end
+	for _, product in products do
+		if product.id == 0 or product.id ~= productId then
+			continue
+		end
+		data.purchases[purchaseId] = true
+		if product.kind == "coins" then
+			return "granted", product, product.coins
+		elseif Store.ownsProduct(data, product) then
+			return "already_owned", product, coinPrice(product)
+		elseif product.kind == "weapon" then
+			data.weapons.owned[product.item] = true
+			data.weapons.equipped = product.item
+		else
+			data.backpack = product.slots
+		end
+		return "granted", product, 0
+	end
+	return "unknown_product", nil, 0
 end
 
 function Store.findCosmetic(catalog: { any }, id: string): any?
@@ -43,23 +84,22 @@ function Store.ownsCosmetic(data: any, item: any, passes: Passes?): boolean
 	return item.price == 0 or data.cosmetics.owned[item.id] == true
 end
 
-function Store.buyCosmetic(data: any, catalog: { any }, id: string): CosmeticOutcome
+function Store.buyCosmetic(data: any, catalog: { any }, id: string): (CosmeticOutcome, number?)
 	local item = Store.findCosmetic(catalog, id)
 	if not item then
-		return "unknown"
+		return "unknown", nil
 	end
 	if item.pass or not item.price then
-		return "robux_only" -- never for sale in an earned currency
+		return "robux_only", nil -- never for sale in an earned currency
 	end
 	if Store.ownsCosmetic(data, item) then
-		return "owned"
+		return "owned", nil
 	end
-	if data.pearls < item.price then
-		return "not_enough_pearls"
+	if data.coins < item.price then
+		return "not_enough_coins", item.price
 	end
-	data.pearls -= item.price
 	data.cosmetics.owned[item.id] = true
-	return "ok"
+	return "ok", item.price
 end
 
 function Store.equipCosmetic(data: any, catalog: { any }, id: string, passes: Passes?): CosmeticOutcome
@@ -97,13 +137,12 @@ function Store.equipped(data: any, catalog: { any }, slot: string, passes: Passe
 	return nil
 end
 
--- VIP bonus: once per UTC day. Returns the Pearls granted (0 if already claimed today).
+-- VIP bonus: once per UTC day. Returns the Coins to add (0 if already claimed today).
 function Store.claimVipDaily(data: any, today: number, amount: number): number
 	if data.vipLastClaimDay >= today then
 		return 0
 	end
 	data.vipLastClaimDay = today
-	data.pearls += amount
 	return amount
 end
 

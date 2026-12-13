@@ -9,14 +9,13 @@ local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local DESIGN_HEIGHT = 720
-local DESIGN_WIDTH = 576 -- widest window plus a margin
+local DESIGN_WIDTH = 636 -- widest window plus a margin
 local MIN_SCALE = 0.7
 local MIN_PORTRAIT_SCALE = 0.55
 local MAX_SCALE = 1.15
 
 local OUR_GUIS = {
 	Hud = true,
-	Upgrades = true,
 	Squad = true,
 	Collection = true,
 	DisplayPicker = true,
@@ -26,7 +25,6 @@ local OUR_GUIS = {
 	Sell = true,
 	Inventory = true,
 	InventoryNote = true,
-	Arsenal = true,
 	Combat = true,
 	RareFind = true,
 }

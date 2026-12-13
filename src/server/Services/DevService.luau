@@ -10,7 +10,6 @@ local Remotes = require(Shared.Net.Remotes)
 local RateLimiter = require(script.Parent.Parent.Util.RateLimiter)
 
 local GRANT_COINS = 5000
-local GRANT_PEARLS = 500
 
 local DevService = {}
 
@@ -26,14 +25,13 @@ function DevService.start()
 	end
 	local allowGrant = RateLimiter.new(1, 2)
 	Remotes.get("DevGrant").OnServerEvent:Connect(function(player)
-		local data = services.PlayerDataService.get(player)
-		if not RunService:IsStudio() or not allowGrant(player) or not data then
+		local loaded = services.PlayerDataService.get(player) ~= nil
+		if not RunService:IsStudio() or not allowGrant(player) or not loaded then
 			return
 		end
 		services.PlayerDataService.addCoins(player, GRANT_COINS)
-		data.pearls += GRANT_PEARLS
-		services.MonetizationService.sendShopState(player)
-		Remotes.get("Notify"):FireClient(player, `[Studio] +{GRANT_COINS} Coins, +{GRANT_PEARLS} Pearls`)
+		services.ShopService.sendState(player)
+		Remotes.get("Notify"):FireClient(player, `[Studio] +{GRANT_COINS} Coins`)
 	end)
 	Remotes.get("DevWarden").OnServerEvent:Connect(function(player)
 		local character = player.Character
@@ -44,7 +42,7 @@ function DevService.start()
 		end
 		services.CreatureService.summonWarden(room)
 	end)
-	print("[Dev] Studio shortcuts on: P for Coins and Pearls, K (while diving) summons the Warden")
+	print("[Dev] Studio shortcuts on: P for Coins, K (while diving) summons the Warden")
 end
 
 return DevService

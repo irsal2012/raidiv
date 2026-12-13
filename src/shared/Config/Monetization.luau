@@ -1,8 +1,42 @@
 --!strict
 -- Robux items (doc/04). Create each one in Creator Hub (your experience > Monetization >
 -- Passes / Developer Products), then paste its ID here. An ID of 0 means "not created yet":
--- the item is hidden from the shop and ignored by the server.
+-- the item can't be bought with Robux, is hidden from players, and is ignored by the server.
 -- Prices are the doc's suggestions; set the real price in Creator Hub.
+--
+-- Game passes: looks and perks. Roblox remembers who owns them.
+-- Products: coin packs, and the weapons and backpacks that also cost Coins. Their receipts are
+-- handled by MonetizationService, and permanent ones are saved in the player's profile.
+
+export type Product = {
+	key: string,
+	id: number,
+	price: number, -- Robux
+	kind: string, -- "coins", "weapon" or "backpack"
+	coins: number?,
+	item: string?, -- a weapon id in Config/Arsenal
+	slots: number?, -- a size in Config/Backpack
+}
+
+local products: { Product } = {
+	-- Weapons: the same ones the weapon stand sells for Coins.
+	{ key = "Weapon_DiversKnife", id = 0, price = 49, kind = "weapon", item = "DiversKnife" },
+	{ key = "Weapon_Cutlass", id = 0, price = 99, kind = "weapon", item = "Cutlass" },
+	{ key = "Weapon_CoralBlade", id = 0, price = 249, kind = "weapon", item = "CoralBlade" },
+	{ key = "Weapon_HarpoonGun", id = 0, price = 399, kind = "weapon", item = "HarpoonGun" },
+	{ key = "Weapon_TideTrident", id = 0, price = 599, kind = "weapon", item = "TideTrident" },
+	{ key = "Weapon_AbyssalGreatsword", id = 0, price = 999, kind = "weapon", item = "AbyssalGreatsword" },
+	-- Backpacks.
+	{ key = "Backpack_15", id = 0, price = 49, kind = "backpack", slots = 15 },
+	{ key = "Backpack_25", id = 0, price = 199, kind = "backpack", slots = 25 },
+	{ key = "Backpack_30", id = 0, price = 249, kind = "backpack", slots = 30 },
+	{ key = "Backpack_100", id = 0, price = 1499, kind = "backpack", slots = 100 },
+	-- Coin packs. Bigger packs give more Coins per Robux.
+	{ key = "Coins1000", id = 0, price = 80, kind = "coins", coins = 1000 },
+	{ key = "Coins5500", id = 0, price = 400, kind = "coins", coins = 5500 },
+	{ key = "Coins15000", id = 0, price = 1000, kind = "coins", coins = 15000 },
+	{ key = "Coins35000", id = 0, price = 2200, kind = "coins", coins = 35000 },
+}
 
 return table.freeze({
 	-- Shop display order.
@@ -31,7 +65,7 @@ return table.freeze({
 			id = 0,
 			name = "VIP Diver",
 			price = 299,
-			description = "Gold VIP name tag and bonus Pearls every day",
+			description = "Gold VIP name tag and 250 bonus Coins every day",
 		}),
 		-- Cosmetics (looks in Config/Cosmetics). Passes are permanent: Roblox remembers the owner.
 		TrailBubbles = table.freeze({
@@ -95,13 +129,7 @@ return table.freeze({
 			description = "Six glowing wings. The rarest look in the harbor",
 		}),
 	}),
-	-- Developer products (repeatable). Bigger packs give more Pearls per Robux.
-	PearlPacks = table.freeze({
-		table.freeze({ key = "Pearls100", id = 0, pearls = 100, price = 80 }),
-		table.freeze({ key = "Pearls550", id = 0, pearls = 550, price = 400 }),
-		table.freeze({ key = "Pearls1500", id = 0, pearls = 1500, price = 1000 }),
-		table.freeze({ key = "Pearls3500", id = 0, pearls = 3500, price = 2200 }),
-	}),
-	VIPDailyPearls = 25,
+	Products = table.freeze(products),
+	VIPDailyCoins = 250,
 	DeluxeBaseExtraSlots = 10,
 })

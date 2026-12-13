@@ -11,10 +11,9 @@ export type RelicInstance = {
 export type Profile = {
 	version: number,
 	coins: number,
-	pearls: number,
 	level: number,
 	xp: number,
-	gear: { tank: number, fins: number, lamp: number, bag: number, sonar: number, suit: number },
+	gear: { tank: number, fins: number, lamp: number, sonar: number, suit: number },
 	inventory: { RelicInstance },
 	base: { displays: { [string]: RelicInstance } }, -- slot ("1"..) -> displayed relic; not in inventory
 	collection: { [string]: boolean }, -- discovered relicKeys
@@ -25,9 +24,10 @@ export type Profile = {
 	titles: { [string]: boolean }, -- earned titles (display comes with cosmetics)
 	collectionRewards: { [string]: boolean }, -- collection milestones already paid
 	tutorial: { step: string }, -- "" until first join; see Config/Tutorial
-	vipLastClaimDay: number, -- UTC day number of the last VIP Pearl bonus
+	vipLastClaimDay: number, -- UTC day number of the last VIP Coin bonus
 	weapons: { owned: { [string]: boolean }, equipped: string }, -- Config/Arsenal weapon ids
 	powerUps: { [string]: number }, -- Config/Arsenal power-up id -> level owned
+	backpack: number, -- capacity owned (Config/Backpack); permanent, only goes up
 }
 
 -- Server -> client every dive tick.
@@ -35,17 +35,11 @@ export type DiveState = {
 	diving: boolean,
 	oxygen: number,
 	maxOxygen: number,
-	weight: number,
+	items: number, -- in the backpack
 	capacity: number,
 	lampOn: boolean,
 	downed: boolean,
 	downedSecondsLeft: number,
-}
-
--- Server -> client when the upgrade panel opens or after a purchase.
-export type ProfileState = {
-	coins: number,
-	gear: { [string]: number },
 }
 
 -- Server -> client whenever squad membership changes. Leader first.
@@ -67,7 +61,6 @@ export type SonarHit = { position: Vector3, rarity: string }
 -- Server -> client for the shop panel.
 export type ShopState = {
 	unlocked: boolean, -- the shop appears after the first extraction (doc/04 §3)
-	pearls: number,
 	passes: { [string]: boolean },
 	ownedCosmetics: { [string]: boolean },
 	equipped: { [string]: string },
@@ -80,14 +73,17 @@ export type RelicItem = { id: string, relicKey: string, mutation: string?, value
 export type InventoryState = {
 	stored: { RelicItem },
 	carried: { RelicItem },
+	capacity: number, -- backpack slots owned
 }
 
--- Server -> client for the Power Shop and the combat bar.
+-- Server -> client for the shop, the Gear tab and the combat bar.
 export type ArsenalState = {
 	coins: number,
 	ownedWeapons: { [string]: boolean },
 	equippedWeapon: string, -- "" = unarmed
 	powerUps: { [string]: number },
+	gear: { [string]: number }, -- Config/Gear track -> level
+	backpack: number,
 }
 
 -- Server -> client: something happened in a fight. Drawn on the client, decided on the server.

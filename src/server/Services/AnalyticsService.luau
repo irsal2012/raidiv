@@ -109,19 +109,22 @@ function AnalyticsService.exploitFlag(player: Player, kind: string)
 	end)
 end
 
--- Robux Pearl packs. Logged as an economy source in the premium currency.
-function AnalyticsService.pearlsPurchased(player: Player, pearls: number, productId: number)
+-- A developer product bought with Robux. `coins` is what it added to the balance, if anything.
+function AnalyticsService.robuxProduct(player: Player, key: string, robux: number, coins: number)
 	local data = services.PlayerDataService.get(player)
 	safely(function()
-		RobloxAnalytics:LogEconomyEvent(
-			player,
-			Enum.AnalyticsEconomyFlowType.Source,
-			"Pearls",
-			pearls,
-			if data then data.pearls else pearls,
-			Enum.AnalyticsEconomyTransactionType.IAP.Name,
-			`PearlPack_{productId}`
-		)
+		RobloxAnalytics:LogCustomEvent(player, "RobuxProduct", robux, fields(key))
+		if coins > 0 then
+			RobloxAnalytics:LogEconomyEvent(
+				player,
+				Enum.AnalyticsEconomyFlowType.Source,
+				CURRENCY,
+				coins,
+				if data then data.coins else coins,
+				Enum.AnalyticsEconomyTransactionType.IAP.Name,
+				key
+			)
+		end
 	end)
 end
 

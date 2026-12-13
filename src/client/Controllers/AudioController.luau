@@ -78,7 +78,7 @@ function AudioController.start()
 	local breathing = makeSound("Breathing", SoundService, true, 0.3)
 
 	local wasDiving = false
-	local lastWeight = 0
+	local lastItems = 0
 	Remotes.get("DiveState").OnClientEvent:Connect(function(state: Types.DiveState)
 		if state.diving ~= wasDiving then
 			for _, loop in { ambience, breathing } do
@@ -93,11 +93,11 @@ function AudioController.start()
 			-- A dive ending with loot while alive is an extraction (a death also ends the dive).
 			local character = Players.LocalPlayer.Character
 			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-			if not state.diving and lastWeight > 0 and humanoid and humanoid.Health > 0 then
+			if not state.diving and lastItems > 0 and humanoid and humanoid.Health > 0 then
 				playOnce("Extract")
 			end
 		end
-		if state.diving and state.weight > lastWeight then
+		if state.diving and state.items > lastItems then
 			playOnce("Pickup")
 		end
 		if breathing and state.diving then
@@ -107,7 +107,7 @@ function AudioController.start()
 			breathing.Volume = if low then 0.7 else 0.3
 		end
 		wasDiving = state.diving
-		lastWeight = if state.diving then state.weight else 0
+		lastItems = if state.diving then state.items else 0
 	end)
 
 	-- Big moments: a rare find, or a monster going down.

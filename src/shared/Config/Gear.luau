@@ -1,14 +1,15 @@
 --!strict
--- Gear upgrade tracks: 6 tracks x 5 levels. Placeholder numbers.
+-- Gear upgrade tracks: 5 tracks x 5 levels. Placeholder numbers.
 -- `values[n]` is the stat at level n; `costs[n]` is the Coin price to reach level n
 -- (costs[1] is 0 because level 1 is the starting level).
 
-export type TrackKey = "tank" | "fins" | "lamp" | "bag" | "sonar" | "suit"
+export type TrackKey = "tank" | "fins" | "lamp" | "sonar" | "suit"
 
 export type Track = {
 	displayName: string,
+	description: string,
 	stat: string,
-	unit: string, -- shown in the upgrade panel
+	unit: string, -- follows the number, so it brings its own space
 	values: { number },
 	costs: { number },
 }
@@ -16,6 +17,7 @@ export type Track = {
 local tracks: { [string]: Track } = {
 	tank = {
 		displayName = "Oxygen Tank",
+		description = "More air, so you can stay down longer.",
 		stat = "oxygenCapacity", -- seconds of air at base drain
 		unit = "s air",
 		values = { 180, 210, 245, 285, 330 },
@@ -23,30 +25,26 @@ local tracks: { [string]: Track } = {
 	},
 	fins = {
 		displayName = "Fins",
+		description = "Swim faster, loaded or not.",
 		stat = "swimSpeed", -- studs/second
-		unit = "speed",
+		unit = " speed",
 		values = { 16, 17.5, 19, 20.5, 22 },
 		costs = { 0, 200, 600, 1400, 3000 },
 	},
 	lamp = {
 		displayName = "Lamp",
+		description = "Light up more of every room.",
 		stat = "lampRange", -- studs; SpotLight.Range caps at 60
-		unit = "range",
+		unit = " range",
 		values = { 28, 34, 42, 50, 60 },
 		costs = { 0, 150, 500, 1200, 2600 },
-	},
-	bag = {
-		displayName = "Salvage Bag",
-		stat = "carryCapacity", -- total relic weight
-		unit = "capacity",
-		values = { 10, 14, 18, 23, 28 },
-		costs = { 0, 300, 800, 1800, 4000 },
 	},
 	sonar = {
 		-- Profile starts sonar at level 0 (not owned). Level 1 must be bought.
 		displayName = "Sonar",
+		description = "Pings treasure through walls every few seconds.",
 		stat = "sonarRange", -- studs
-		unit = "range",
+		unit = " range",
 		values = { 40, 60, 80, 105, 130 },
 		costs = { 400, 700, 1300, 2400, 4500 },
 	},
@@ -54,6 +52,7 @@ local tracks: { [string]: Track } = {
 		-- OPEN QUESTION: the design doc doesn't define what the suit upgrades.
 		-- Assumed: depth rating that gates deeper zones.
 		displayName = "Dive Suit",
+		description = "Not for sale yet.",
 		stat = "maxDepth", -- meters
 		unit = "m",
 		values = { 50, 80, 120, 170, 230 },
@@ -66,9 +65,9 @@ local Gear = {}
 Gear.Tracks = table.freeze(tracks)
 Gear.MaxLevel = 5
 
--- Tracks sold at the upgrade station, in display order. The suit joins once its effect is
--- decided (doc/06 §4).
-local shop: { string } = { "tank", "fins", "bag", "lamp", "sonar" }
+-- Tracks sold in the shop, in display order: they lead its Power-Ups list. The suit joins once
+-- its effect is decided (doc/06 §4). Carrying capacity is Config/Backpack.
+local shop: { string } = { "tank", "fins", "lamp", "sonar" }
 Gear.Shop = table.freeze(shop)
 
 function Gear.valueAt(track: string, level: number): number?

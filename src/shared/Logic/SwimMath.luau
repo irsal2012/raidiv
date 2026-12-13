@@ -3,15 +3,9 @@
 
 local SwimMath = {}
 
-function SwimMath.speed(
-	swimConfig: any,
-	baseSpeed: number,
-	sprinting: boolean,
-	weight: number,
-	capacity: number
-): number
-	local load = if capacity > 0 then math.clamp(weight / capacity, 0, 1) else 0
-	local speed = baseSpeed * (1 - (1 - swimConfig.FullBagSpeedFactor) * load)
+-- `load` is how weighed down the diver is, 0 to 1 (Logic/Backpack.load).
+function SwimMath.speed(swimConfig: any, baseSpeed: number, sprinting: boolean, load: number): number
+	local speed = baseSpeed * (1 - (1 - swimConfig.FullBagSpeedFactor) * math.clamp(load, 0, 1))
 	if sprinting then
 		speed *= swimConfig.SprintMultiplier
 	end

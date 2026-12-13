@@ -1,15 +1,15 @@
 --!strict
 -- Everything equippable for looks. Two kinds:
---   `price`: bought with Pearls (0 = everyone owns it).
+--   `price`: bought with Coins (0 = everyone owns it).
 --   `pass`:  bought with Robux through the game pass of that key in Config/Monetization. The
---            server asks Roblox who owns it; Pearls and Coins can never buy one.
+--            server asks Roblox who owns it; Coins can never buy one.
 -- Colors are RGB arrays so this module stays free of Roblox types (Lune tests).
 
 export type Cosmetic = {
 	id: string,
 	slot: string, -- equip slot: "lamp", "trail", "tail", "back" or "head"
 	name: string,
-	price: number?, -- Pearls
+	price: number?, -- Coins
 	pass: string?, -- key in Monetization.GamePasses
 	color: { number },
 	color2: { number }?, -- second colour of a trail, tail or accessory

@@ -9,7 +9,7 @@ return table.freeze({
 		relics = "Swim down and grab the 3 glowing relics",
 		escape = "Nice haul! Climb the yellow ladder before your air runs out",
 		sell = "Open the gold counter and choose relics to sell",
-		upgrade = "Buy your first upgrade at the blue Gear Locker",
+		upgrade = "Spend your Coins at the SHOP: pick your first power-up",
 		base = "Visit your base: show off your best finds here",
 		squad = "Diving is better with friends. Tap SQUAD to team up or invite a friend",
 	} :: { [string]: string }),

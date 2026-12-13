@@ -12,6 +12,7 @@ local OxygenConfig = require(Shared.Config.Oxygen)
 local Relics = require(Shared.Config.Relics)
 local Currents = require(Shared.Logic.Currents)
 local Remotes = require(Shared.Net.Remotes)
+local Sign = require(script.Parent.Parent.Util.Sign)
 
 local WELCOME_DELAY_SECONDS = 4
 
@@ -57,18 +58,20 @@ function CurrentsService.start()
 	-- Written on the plaza's current board (SurfaceDressing), facing the spawn.
 	local post = services.GreyboxService.CurrentBoard :: BasePart
 
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.PixelsPerStud = 40
-	gui.Parent = post
-	local text = Instance.new("TextLabel")
-	text.BackgroundTransparency = 1
-	text.Size = UDim2.fromScale(1, 1)
-	text.Font = Enum.Font.GothamBold
-	text.TextColor3 = Color3.new(1, 1, 1)
-	text.TextScaled = true
-	text.Text = `TODAY'S CURRENT\n{current.name}\n{current.description}`
-	text.Parent = gui
+	local gui = Sign.surface(post, 40)
+	local white, teal = Color3.new(1, 1, 1), Color3.fromRGB(80, 220, 200)
+	local wide = UDim2.fromScale(0.9, 0.2)
+	Sign.line(gui, "TODAY'S CURRENT", UDim2.fromScale(0.05, 0.08), wide, 34, teal)
+	Sign.line(
+		gui,
+		current.name,
+		UDim2.fromScale(0.05, 0.28),
+		UDim2.fromScale(0.9, 0.3),
+		58,
+		white,
+		Enum.Font.GothamBlack
+	)
+	Sign.line(gui, current.description, UDim2.fromScale(0.05, 0.6), UDim2.fromScale(0.9, 0.32), 30, white)
 
 	local notifyRemote = Remotes.get("Notify")
 	local function welcome(player: Player)

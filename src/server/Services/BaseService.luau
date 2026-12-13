@@ -24,6 +24,7 @@ local Remotes = require(Shared.Net.Remotes)
 local BaseVault = require(Shared.Logic.BaseVault)
 local PlotLayout = require(Shared.Logic.PlotLayout)
 local RateLimiter = require(script.Parent.Parent.Util.RateLimiter)
+local Sign = require(script.Parent.Parent.Util.Sign)
 
 local RARITY_COLORS = Palette.Rarity
 
@@ -189,18 +190,14 @@ local function showVacant(plot: Plot)
 		post.Color = Color3.fromRGB(80, 58, 40)
 		post.Parent = model
 	end
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.PixelsPerStud = 40
-	gui.Parent = sign
-	local text = Instance.new("TextLabel")
-	text.BackgroundTransparency = 1
-	text.Size = UDim2.fromScale(1, 1)
-	text.Font = Enum.Font.GothamBold
-	text.TextScaled = true
-	text.TextColor3 = Color3.fromRGB(235, 225, 205)
-	text.Text = "Open plot"
-	text.Parent = gui
+	Sign.line(
+		Sign.surface(sign, 40),
+		"Open plot",
+		UDim2.fromScale(0.08, 0.15),
+		UDim2.fromScale(0.84, 0.7),
+		52,
+		Color3.fromRGB(235, 225, 205)
+	)
 	model.Parent = folder
 	plot.vacantSign = model
 end
@@ -238,36 +235,51 @@ local function buildPlot(plot: Plot, owner: Player, profile: Types.Profile)
 	floor.Parent = model
 	model.PrimaryPart = floor
 
+	-- High enough to walk under, with the name on one line and BASE below it.
 	local sign = Instance.new("Part")
 	sign.Name = "Sign"
 	sign.Anchored = true
-	sign.Size = Vector3.new(14, 3, 0.5)
-	sign.CFrame = plot.frame * CFrame.new(0, 5, -BaseConfig.PlotSize / 2 + 1)
-	sign.Color = Color3.fromRGB(40, 50, 60)
+	sign.Size = Vector3.new(16, 4, 0.5)
+	sign.CFrame = plot.frame * CFrame.new(0, 9, -BaseConfig.PlotSize / 2 + 1)
+	sign.Color = Color3.fromRGB(28, 42, 54)
 	sign.Parent = model
+	local trim = Instance.new("Part")
+	trim.Name = "SignTrim"
+	trim.Anchored = true
+	trim.CanCollide = false
+	trim.Size = Vector3.new(16.6, 4.6, 0.3)
+	trim.CFrame = sign.CFrame * CFrame.new(0, 0, 0.25)
+	trim.Material = Enum.Material.WoodPlanks
+	trim.Color = Color3.fromRGB(95, 75, 55)
+	trim.Parent = model
 	-- Two posts from the floor up to the sign.
 	for _, side in { -1, 1 } do
 		local post = Instance.new("Part")
 		post.Name = "SignPost"
 		post.Anchored = true
-		post.Size = Vector3.new(0.6, 5, 0.6)
-		post.CFrame = sign.CFrame * CFrame.new(side * 6, -2.5, 0.6)
+		post.Size = Vector3.new(0.6, 10, 0.6)
+		post.CFrame = sign.CFrame * CFrame.new(side * 7, -3.2, 0.75)
 		post.Material = Enum.Material.WoodPlanks
 		post.Color = Color3.fromRGB(95, 75, 55)
 		post.Parent = model
 	end
-	local signGui = Instance.new("SurfaceGui")
-	signGui.Face = Enum.NormalId.Front -- faces the plaza
-	signGui.PixelsPerStud = 40
-	signGui.Parent = sign
-	local signText = Instance.new("TextLabel")
-	signText.BackgroundTransparency = 1
-	signText.Size = UDim2.fromScale(1, 1)
-	signText.Font = Enum.Font.GothamBlack
-	signText.TextScaled = true
-	signText.TextColor3 = Color3.new(1, 1, 1)
-	signText.Text = `{owner.DisplayName}'s Base`
-	signText.Parent = signGui
+	local signGui = Sign.surface(sign, 40)
+	Sign.line(
+		signGui,
+		`{owner.DisplayName}'s`,
+		UDim2.fromScale(0.06, 0.1),
+		UDim2.fromScale(0.88, 0.5),
+		76,
+		Color3.new(1, 1, 1)
+	)
+	Sign.line(
+		signGui,
+		"BASE",
+		UDim2.fromScale(0.06, 0.63),
+		UDim2.fromScale(0.88, 0.26),
+		38,
+		Color3.fromRGB(80, 220, 200)
+	)
 
 	for i = 1, slots do
 		local slot = tostring(i)

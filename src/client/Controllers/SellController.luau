@@ -42,7 +42,7 @@ function SellController.start()
 
 	local footer = Ui.frame(panel, UDim2.new(0, 16, 1, -62), UDim2.new(1, -32, 0, 48))
 	Ui.label(footer, "You receive", UDim2.fromOffset(0, 0), UDim2.new(0.36, 0, 0, 16), Ui.Soft)
-	local totalText = Ui.label(footer, "0 Coins", UDim2.fromOffset(0, 17), UDim2.new(0.36, 0, 0, 30), Ui.Gold)
+	local setTotal = Ui.amount(footer, UDim2.fromOffset(0, 18), UDim2.new(0.36, 0, 0, 28))
 	local cancel = Ui.button(footer, "Cancel", Ui.Grey, UDim2.new(0.38, 0, 0, 2), UDim2.new(0.22, 0, 1, -4))
 	local confirm = Ui.button(footer, "Sell", Ui.Green, UDim2.new(0.62, 0, 0, 2), UDim2.new(0.38, 0, 1, -4))
 
@@ -67,7 +67,7 @@ function SellController.start()
 		if not precious or count == 0 then
 			armed = false
 		end
-		totalText.Text = `{Format.thousands(total)} Coins`
+		setTotal(Format.thousands(total))
 		selectAll.Text = if everything > 0 and count == everything then "Clear all" else "Select all"
 		confirm.BackgroundColor3 = if count > 0 and not waiting then (if armed then Ui.Red else Ui.Green) else Ui.Grey
 		confirm.Text = if waiting
@@ -109,14 +109,7 @@ function SellController.start()
 				UDim2.new(0.5, -64, 0, 21)
 			)
 			Ui.label(row, `{group.rarity}  x{#group.ids}`, UDim2.fromOffset(64, 33), UDim2.new(0.3, -64, 0, 17), color)
-			local each = Ui.label(
-				row,
-				`{Format.thousands(group.value)} each`,
-				UDim2.new(0.3, 4, 0, 33),
-				UDim2.new(0.2, 0, 0, 17),
-				Ui.Gold
-			)
-			each.Font = Enum.Font.Gotham
+			Ui.amount(row, UDim2.new(0.3, 4, 0, 33), UDim2.new(0.2, 0, 0, 16))(`{Format.thousands(group.value)} each`)
 
 			-- Tapping the row anywhere but the steppers toggles the whole stack.
 			local toggle = Instance.new("TextButton")
@@ -132,8 +125,8 @@ function SellController.start()
 			local amount = Ui.label(row, "", UDim2.new(0.52, 44, 0, 19), UDim2.fromOffset(56, 22))
 			amount.TextXAlignment = Enum.TextXAlignment.Center
 			local more = Ui.button(row, "+", Ui.Blue, UDim2.new(0.52, 104, 0, 10), UDim2.fromOffset(40, 40))
-			local subtotal = Ui.label(row, "", UDim2.new(0.52, 150, 0, 19), UDim2.new(0.48, -158, 0, 22), Ui.Gold)
-			subtotal.TextXAlignment = Enum.TextXAlignment.Right
+			local setSubtotal =
+				Ui.amount(row, UDim2.new(0.52, 150, 0, 20), UDim2.new(0.48, -158, 0, 20), Enum.TextXAlignment.Right)
 			less.Activated:Connect(function()
 				choose(i, chosen[i] - 1)
 			end)
@@ -142,7 +135,7 @@ function SellController.start()
 			end)
 			refreshRow[i] = function()
 				amount.Text = `{chosen[i]}/{#group.ids}`
-				subtotal.Text = if chosen[i] > 0 then Format.coins(chosen[i] * group.value) else ""
+				setSubtotal(if chosen[i] > 0 then Format.coins(chosen[i] * group.value) else nil)
 				outline.Enabled = chosen[i] > 0
 			end
 		end

@@ -12,6 +12,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local Types = require(Shared.Types)
+local BackpackConfig = require(Shared.Config.Backpack)
+local Backpack = require(Shared.Logic.Backpack)
 local Relics = require(Shared.Config.Relics)
 local Loot = require(Shared.Logic.Loot)
 local Sale = require(Shared.Logic.Sale)
@@ -52,6 +54,7 @@ function EconomyService.sendInventory(player: Player)
 	local state: Types.InventoryState = {
 		stored = describe(profile.inventory),
 		carried = if session then describe(session.carried) else {},
+		capacity = Backpack.capacity(profile, BackpackConfig),
 	}
 	Remotes.get("InventoryState"):FireClient(player, state)
 end

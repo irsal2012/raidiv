@@ -1,5 +1,5 @@
 --!strict
--- Studio-only test shortcuts: P grants Coins and Pearls, K summons the Warden in your room (see server DevService, which enforces
+-- Studio-only test shortcuts: P grants Coins, K summons the Warden in your room (see server DevService, which enforces
 -- Studio-only on its side too). Does nothing in the published game.
 
 local ContextActionService = game:GetService("ContextActionService")

@@ -173,6 +173,7 @@ for _, name in
 		"Stepped",
 		"Activated",
 		"PromptGamePassPurchaseFinished",
+		"PromptProductPurchaseFinished",
 		"InputBegan",
 		"InputEnded",
 		"InputChanged",

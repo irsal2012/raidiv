@@ -19,9 +19,12 @@ local RelicArt = require(Shared.Art.RelicArt)
 
 -- Prompt range is 10; the extra covers latency.
 local PICKUP_RANGE = 14
-local REFILL_CHECK_SECONDS = 5
+local REFILL_CHECK_SECONDS = 1
 -- Loot nobody came back for disappears after this long, so a busy server doesn't fill up.
 local DROPPED_SECONDS = 600
+-- Dropped loot: studs between pieces, and how many places to try for each.
+local DROP_SPACING = 2.2
+local DROP_TRIES = 60
 -- Finds this good get a banner; the best are announced to the whole server.
 local CELEBRATE = { Epic = true, Legendary = true, Mythic = true }
 local ANNOUNCE = { Legendary = true, Mythic = true }
@@ -100,7 +103,7 @@ local function tryPickup(player: Player, id: string)
 		return
 	end
 	if not services.DiveService.addCarried(player, entry.relic) then
-		notifyRemote:FireClient(player, "Bag full! Drop your heaviest find to make room")
+		notifyRemote:FireClient(player, services.DiveService.FULL_MESSAGE)
 		return
 	end
 
@@ -118,10 +121,11 @@ local function tryPickup(player: Player, id: string)
 	end
 end
 
+-- Effects for the better finds, here and on the floor (FloorItemService).
 -- Sparkles and a soft light column over the better relics, so spotting one from a doorway is a
 -- small thrill of its own. Particle counts stay low: a room never holds more than a few.
-local function addRareEffects(part: BasePart, relic: Types.RelicInstance)
-	local def = Relics.Defs[relic.relicKey]
+function RelicService.addRareEffects(part: BasePart, relicKey: string)
+	local def = Relics.Defs[relicKey]
 	local tier = table.find(Relics.RarityOrder, def.rarity) :: number
 	if tier < 3 then
 		return
@@ -201,7 +205,7 @@ local function spawnWorldRelic(relic: Types.RelicInstance, position: Vector3, op
 		tryPickup(player, relic.id)
 	end)
 
-	addRareEffects(part, relic)
+	RelicService.addRareEffects(part, relic.relicKey)
 	part:SetAttribute("Rarity", def.rarity) -- RelicFxController turns and bobs the better ones
 
 	if owner then
@@ -225,28 +229,24 @@ local function spawnWorldRelic(relic: Types.RelicInstance, position: Vector3, op
 	end
 end
 
--- Puts new relics on empty spots. A spot refills only once it has been empty for a while and no
--- diver is near enough to see it happen, so a busy server never runs dry.
-local function fillEmptySlots()
-	local divers = {}
-	for _, player in Players:GetPlayers() do
-		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and services.DiveService.getSession(player) then
-			table.insert(divers, root.Position)
+-- Whether nothing is lying at `position`, so something new can appear there without overlapping.
+function RelicService.isClear(position: Vector3): boolean
+	for _, entry in worldRelics do
+		if (entry.part.Position - position).Magnitude < ZoneConfig.RespawnClearStuds then
+			return false
 		end
 	end
+	return true
+end
+
+-- Puts a new relic on each spot whose last one was taken RespawnSeconds ago. The roll is the same
+-- as at the start, so rare relics stay as rare as they were.
+local function fillEmptySlots()
 	for slot, position in services.GreyboxService.relicSpawns() do
-		if slotOccupant[slot] or os.clock() - (slotEmptiedAt[slot] or -math.huge) < ZoneConfig.RelicRefillSeconds then
+		if slotOccupant[slot] or os.clock() - (slotEmptiedAt[slot] or -math.huge) < ZoneConfig.RespawnSeconds then
 			continue
 		end
-		local watched = false
-		for _, diver in divers do
-			if (diver - position).Magnitude < ZoneConfig.RelicRefillClearStuds then
-				watched = true
-				break
-			end
-		end
-		if watched then
+		if not RelicService.isClear(position) then
 			continue
 		end
 		local relicKey, mutation = Loot.rollRelic(services.CurrentsService.relics(), rng)
@@ -323,11 +323,22 @@ function RelicService.nameNear(position: Vector3, radius: number): string?
 	return nil
 end
 
--- Puts relics back into the world around `position` (death or disconnect mid-dive).
+-- Puts relics back into the world around `position` (death or disconnect mid-dive), spread out in
+-- a spiral so a big haul doesn't land in one pile.
 function RelicService.dropAt(position: Vector3, relics: { Types.RelicInstance })
+	local step = 0
 	for _, relic in relics do
-		local offset = Vector3.new(random:NextNumber(-3, 3), 0, random:NextNumber(-3, 3))
-		spawnWorldRelic(relic, position + offset, { lifetime = DROPPED_SECONDS })
+		local spot = position
+		for _ = 1, DROP_TRIES do
+			local distance, angle = DROP_SPACING * math.sqrt(step), step * 2.4
+			step += 1
+			local candidate = position + Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance)
+			if services.GreyboxService.isInside(candidate) and RelicService.isClear(candidate) then
+				spot = candidate
+				break
+			end
+		end
+		spawnWorldRelic(relic, spot, { lifetime = DROPPED_SECONDS })
 	end
 end
 

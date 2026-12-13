@@ -8,8 +8,6 @@
 --   DiveState  server -> client  (Types.DiveState)
 --   Notify     server -> client  (message: string)
 --   BuyUpgrade   client -> server  (track: string)
---   OpenUpgrades server -> client  ()
---   ProfileState server -> client  (Types.ProfileState)
 --   SquadInvite          client -> server  (targetUserId: number)
 --   SquadRespond         client -> server  (fromUserId: number, accept: boolean)
 --   SquadLeave           client -> server  ()
@@ -36,18 +34,20 @@
 --   SellResult           server -> client  (sold: number, total: number, items: { Types.RelicItem })   what's left
 --   RequestInventory     client -> server  ()
 --   InventoryState       server -> client  (Types.InventoryState)
---   OpenArsenal          server -> client  (tab: "weapons" | "powerups")
+--   OpenShop             server -> client  (tab: "powerups" | "weapons")
 --   ArsenalState         server -> client  (Types.ArsenalState)
 --   RequestArsenal       client -> server  ()
 --   BuyWeapon            client -> server  (id: string)
 --   EquipWeapon          client -> server  (id: string)
 --   BuyPowerUp           client -> server  (id: string)
+--   BuyBackpack          client -> server  (slots: number)
+--   BuyWithRobux         client -> server  (productKey: string)   the server opens Roblox's prompt
 --   Attack               client -> server  (aim: Vector3)   direction only; the server finds the target
 --   FireStun             client -> server  (aim: Vector3)
 --   StunCooldown         server -> client  (seconds: number)
 --   CombatEvent          server -> client  (Types.CombatEvent)
 --   RareFind             server -> client  (finder: string, relicKey: string, mutation: string?, mine: boolean)
---   DevGrant             client -> server  ()   Studio-only test Coins/Pearls
+--   DevGrant             client -> server  ()   Studio-only test Coins
 --   DevWarden            client -> server  ()   Studio-only: summon the Warden in your room
 --   InviteSent           client -> server  (count: number)   analytics only
 
@@ -61,8 +61,6 @@ local NAMES = {
 	"DiveState",
 	"Notify",
 	"BuyUpgrade",
-	"OpenUpgrades",
-	"ProfileState",
 	"SquadInvite",
 	"SquadRespond",
 	"SquadLeave",
@@ -89,12 +87,14 @@ local NAMES = {
 	"SellResult",
 	"RequestInventory",
 	"InventoryState",
-	"OpenArsenal",
+	"OpenShop",
 	"ArsenalState",
 	"RequestArsenal",
 	"BuyWeapon",
 	"EquipWeapon",
 	"BuyPowerUp",
+	"BuyBackpack",
+	"BuyWithRobux",
 	"Attack",
 	"FireStun",
 	"StunCooldown",

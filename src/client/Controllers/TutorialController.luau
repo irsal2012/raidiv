@@ -50,7 +50,7 @@ local function targetsFor(step: string): ({ Instance }, { GuiObject })
 	elseif step == "sell" then
 		table.insert(world, find(Workspace, "Zone", "SellCounter"))
 	elseif step == "upgrade" then
-		table.insert(world, find(Workspace, "Zone", "GearLocker"))
+		table.insert(world, find(Workspace, "Zone", "ShopCounter"))
 	elseif step == "base" then
 		table.insert(world, find(Workspace, "Bases", `Base_{localPlayer.Name}`))
 	elseif step == "squad" then

@@ -1,7 +1,7 @@
 --!strict
 -- First-time user experience (doc/01 §4). New players dive down the main shaft like everyone
 -- else and find 3 glowing relics in the room below that only they can see and take, then climb
--- out to sell, upgrade, see their base and learn about squads. Creatures leave them alone in
+-- out to sell, visit the shop, see their base and learn about squads. Creatures leave them alone in
 -- that first room until they're through.
 -- Step rules live in Logic/Tutorial.luau (unit-tested); progress saves in profile.tutorial.
 --

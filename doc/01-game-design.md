@@ -63,8 +63,7 @@ The greed-vs-survival decision: *"My oxygen is at 30%, and there's a gold relic 
 | Player level | XP from dives; unlocks titles, emotes |
 
 ### 3.6 Economy
-- **Coins** (soft currency) from selling relics.
-- **Pearls** (premium, bought with Robux, also earnable slowly in-game) for cosmetics only.
+- **Coins**, the only currency: from selling relics, or bought in packs with Robux. (Pearls, the old second currency, were merged into Coins.)
 - Sinks: gear upgrades, repairs, base items, relic restoration.
 - Trading (post-launch, v1.2+): relic-for-relic trading only with server-side validation and trade logs. Delay until anti-dupe systems are proven.
 

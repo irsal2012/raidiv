@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage.Shared
 local Config = require(Shared.Config.Leaderboard)
 local Format = require(Shared.Logic.Format)
+local Sign = require(script.Parent.Parent.Util.Sign)
 
 local LeaderboardService = {}
 
@@ -69,11 +70,7 @@ local function cell(
 end
 
 local function buildBoard(part: BasePart)
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.PixelsPerStud = 30
-	gui.LightInfluence = 0.2
-	gui.Parent = part
+	local gui = Sign.surface(part, 30)
 
 	local title = cell(gui, 0, 1, 0.03, 0.1, Enum.TextXAlignment.Center)
 	title.Font = Enum.Font.GothamBlack

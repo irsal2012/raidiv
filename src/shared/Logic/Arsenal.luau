@@ -1,5 +1,5 @@
 --!strict
--- Pure Power Shop rules: buying and equipping weapons, buying power-up levels, and what they
+-- Pure shop rules: buying and equipping weapons, buying power-up levels, and what they
 -- do. No Roblox APIs and no requires, so it runs under Lune tests. Callers pass the Arsenal
 -- config. These functions record ownership in `data` but never touch Coins: they return the
 -- cost, and the caller charges it in the same step (no yields in between).

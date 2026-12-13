@@ -1,7 +1,7 @@
 --!strict
 -- Zone builder. The layout comes from Logic/ZoneLayout (seeded, unit-tested); this
 -- service turns it into flooded rooms with doors, plus the surface: shaft, ladder, boat and the
--- four stations (sell counter, gear locker, weapons, power-ups).
+-- four stations (sell counter, shop, weapon stand, power-up bench).
 --
 -- Every room builds its own walls inside its own 50-stud cell, so neighbours stand back to back
 -- and no two wall faces ever share a plane (shared walls built twice used to flicker).
@@ -73,7 +73,7 @@ local GreyboxService = {
 	CreatureSpawnRoom = "",
 	ZoneFolder = nil :: Folder?,
 	SellPrompt = nil :: ProximityPrompt?,
-	UpgradePrompt = nil :: ProximityPrompt?,
+	ShopPrompt = nil :: ProximityPrompt?,
 	WeaponPrompt = nil :: ProximityPrompt?,
 	PowerUpPrompt = nil :: ProximityPrompt?,
 	-- Plaza boards (SurfaceDressing); LeaderboardService and CurrentsService write on them.
@@ -168,6 +168,17 @@ function GreyboxService.roomsAwayFromStart(): { string }
 		end
 	end
 	return keys
+end
+
+-- Whether something lying at `position` would be in open water, not in a wall.
+function GreyboxService.isInside(position: Vector3): boolean
+	local key = GreyboxService.roomAt(position)
+	if not key then
+		return false
+	end
+	local offset = position - GreyboxService.roomCenter(key)
+	local reach = (if position.Y > GreyboxService.RoomTopY then SHAFT / 2 else ROOM_HALF) - 2
+	return math.abs(offset.X) <= reach and math.abs(offset.Z) <= reach
 end
 
 -- Whether `position` is near the way out: the shaft.
@@ -364,18 +375,18 @@ local function buildSurface(parent: Instance)
 	prompt.Parent = counter
 	GreyboxService.SellPrompt = prompt
 
-	local locker = block(parent, CFrame.new(-24, 2, -20), Vector3.new(8, 4, 3))
-	locker.Name = "GearLocker"
-	locker.Color = Color3.fromRGB(60, 120, 200)
+	local shopCounter = block(parent, CFrame.new(-24, 2, -20), Vector3.new(8, 4, 3))
+	shopCounter.Name = "ShopCounter"
 
-	local upgradePrompt = Instance.new("ProximityPrompt")
-	upgradePrompt.ActionText = "Upgrade gear"
-	upgradePrompt.ObjectText = "Gear Locker"
-	upgradePrompt.MaxActivationDistance = 10
-	upgradePrompt.Parent = locker
-	GreyboxService.UpgradePrompt = upgradePrompt
+	local shopPrompt = Instance.new("ProximityPrompt")
+	shopPrompt.ActionText = "Open the shop"
+	shopPrompt.ObjectText = "Deep Salvage Shop"
+	shopPrompt.MaxActivationDistance = 12
+	shopPrompt.Parent = shopCounter
+	GreyboxService.ShopPrompt = shopPrompt
 
-	-- The Power Shop: weapons on the east side of the shaft, power-ups on the west.
+	-- Two stands that open the same shop on their own tab: weapons on the east side of the shaft,
+	-- power-ups on the west.
 	local function station(
 		name: string,
 		x: number,
@@ -403,7 +414,7 @@ local function buildSurface(parent: Instance)
 
 	-- Signs so a first-time player can read the hub without help (Phase 3 exit test).
 	floatingLabel(parent, Vector3.new(24, 7.4, -20), "SELL RELICS", Color3.fromRGB(255, 205, 60))
-	floatingLabel(parent, Vector3.new(-24, 7.4, -20), "UPGRADES", Color3.fromRGB(110, 170, 255))
+	floatingLabel(parent, Vector3.new(-24, 15.4, -20), "SHOP", Color3.fromRGB(80, 220, 200))
 	floatingLabel(parent, Vector3.new(27, 8.4, 12), "WEAPONS", Color3.fromRGB(255, 140, 150))
 	floatingLabel(parent, Vector3.new(-27, 8.4, 12), "POWER-UPS", Color3.fromRGB(190, 160, 255))
 	floatingLabel(parent, Vector3.new(0, 7, 0), "DIVE HERE", Color3.fromRGB(80, 220, 200))
@@ -413,7 +424,7 @@ local function buildSurface(parent: Instance)
 		shaftSize = SHAFT,
 		boat = boat,
 		counter = counter,
-		locker = locker,
+		shop = shopCounter,
 		weapons = weapons,
 		powerUps = powerUps,
 		plots = PlotLayout.spots(BaseConfig),

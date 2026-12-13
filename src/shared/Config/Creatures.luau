@@ -1,8 +1,10 @@
 --!strict
 -- Creature tuning. Speeds are studs/second; compare with Config/Swim.luau and the fins track.
 --
+-- There are exactly two jellyfish in the zone: one Stinger and one Drifter. Each has its own nest
+--   (CreatureService), so a killed one comes back and there is never a third.
 -- Stinger: small electric jellyfish. Weak, slow, the first thing worth fighting.
--- Drifter: big jellyfish. A little slower than an unloaded starter diver's normal swim, so
+-- Drifter: big jellyfish. Clearly slower than an unloaded starter diver's normal swim, so
 --   swimming away works; a loaded diver has to sprint, drop loot or kill the lamp.
 -- Lurker: hides in a wall vent and lunges at noise in its own room. The lunge goes to where
 --   the noise was, after a visible windup, so an alert diver can dodge it.
@@ -17,8 +19,8 @@ return table.freeze({
 	RespawnSeconds = 60,
 	-- Only the top damage dealer can take a fresh trophy for this long; then anyone can.
 	DropReservedSeconds = 45,
-	-- Extra Stingers patrol this many rooms besides the Drifter's.
-	StingerCount = 3,
+	-- With the one Drifter this makes two jellyfish.
+	StingerCount = 1,
 
 	Stinger = table.freeze({
 		displayName = "Stinger",
@@ -29,10 +31,10 @@ return table.freeze({
 		recoilSeconds = 1.2,
 		stunSeconds = 10,
 		dropRelic = "StingerBarb",
-		patrolSpeed = 5,
-		investigateSpeed = 7,
-		chaseSpeed = 11,
-		returnSpeed = 6,
+		patrolSpeed = 4.5,
+		investigateSpeed = 6,
+		chaseSpeed = 10,
+		returnSpeed = 5,
 		lightSightRange = 28,
 		darkSenseRange = 8,
 		hearingMultiplier = 1,
@@ -48,10 +50,10 @@ return table.freeze({
 		recoilSeconds = 1.6,
 		stunSeconds = 10,
 		dropRelic = "JellyHeart",
-		patrolSpeed = 6,
-		investigateSpeed = 10,
-		chaseSpeed = 14,
-		returnSpeed = 8,
+		patrolSpeed = 5,
+		investigateSpeed = 8.5,
+		chaseSpeed = 12,
+		returnSpeed = 7,
 		lightSightRange = 55, -- sees a diver with the lamp on from this far (needs line of sight)
 		darkSenseRange = 10, -- notices a diver with the lamp off only this close
 		hearingMultiplier = 2, -- applied to every noise radius
@@ -91,7 +93,7 @@ return table.freeze({
 		catchRange = 7,
 		spawnCheckSeconds = 10,
 		spawnChance = 0.35,
-		-- "Heavy" means bag at least this full, or carrying at least this many Coins of loot.
+		-- "Heavy" means a backpack at least this full, or carrying at least this many Coins of loot.
 		heavyLoadFraction = 0.7,
 		heavyValue = 1000,
 		lingerSeconds = 20, -- leaves after this long with nobody heavy to hunt

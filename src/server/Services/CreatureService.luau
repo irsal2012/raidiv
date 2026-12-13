@@ -408,7 +408,7 @@ local function isHeavy(config: any, session: any): boolean
 	if #session.carried == 0 then
 		return false
 	end
-	if session.capacity > 0 and session.weight / session.capacity >= config.heavyLoadFraction then
+	if session.capacity > 0 and #session.carried / session.capacity >= config.heavyLoadFraction then
 		return true
 	end
 	local value = 0
@@ -820,7 +820,8 @@ function CreatureService.start()
 	for _, spot in greybox.lurkerSpots() do
 		spawnFrom(nest("Lurker", spot.room, spot.position, "Hidden"))
 	end
-	-- Stingers spread over other rooms away from the shaft.
+	-- The Stinger starts in another room away from the shaft. That makes two jellyfish, and since a
+	-- nest only ever holds one, there can't be more.
 	local rooms: { string } = {}
 	for _, key in greybox.roomsAwayFromStart() do
 		if key ~= lair then

@@ -20,14 +20,25 @@ return table.freeze({
 	-- every theme appears before any repeats.
 	StartTheme = "reef",
 	Themes = table.freeze({ "reef", "crystal", "temple", "kelp", "biolume", "wreck", "treasury" } :: { string }),
-	-- A refilled relic spot must have been empty this long, with no diver this close.
-	RelicRefillSeconds = 60,
-	RelicRefillClearStuds = 55,
-	-- The same for things taken off the floor (FloorItemService): the better, the slower.
-	FloorRefillSeconds = table.freeze({
-		Common = 90,
-		Uncommon = 240,
-		Rare = 480,
-	} :: { [string]: number }),
-	FloorRefillClearStuds = 40,
+	-- Anything taken from a room, relic or floor find, comes back this long after. Each spot holds
+	-- one thing at a time, and waits if something dropped is lying on it.
+	RespawnSeconds = 30,
+	RespawnClearStuds = 2.5,
+	-- What a floor spot may come back as (Logic/FloorLoot).
+	FloorLoot = table.freeze({
+		SurpriseChance = 0.06, -- any spot turning up something from Surprises
+		Surprises = table.freeze({
+			table.freeze({ key = "SandDollar", weight = 44 }),
+			table.freeze({ key = "SunkenDoubloon", weight = 30 }),
+			table.freeze({ key = "DriftPearl", weight = 20 }),
+			table.freeze({ key = "JeweledGoblet", weight = 5 }),
+			table.freeze({ key = "SirenMask", weight = 1 }),
+		}),
+		RareReturnChance = 0.3, -- a taken chest or golden urn coming back as itself...
+		Humbler = table.freeze({ -- ...instead of as one of these
+			table.freeze({ key = "ClayUrn", weight = 3 }),
+			table.freeze({ key = "CoinHeap", weight = 2 }),
+			table.freeze({ key = "SunkenDoubloon", weight = 2 }),
+		}),
+	}),
 })

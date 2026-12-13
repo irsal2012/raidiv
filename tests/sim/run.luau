@@ -130,6 +130,15 @@ local function findButton(gui, text: string)
 	end
 	return nil
 end
+-- A button of one row in the shop, e.g. the CoinButton of DiversKnife.
+local function pressRow(shop, rowName: string, buttonName: string)
+	local frame = shop:FindFirstChild(rowName, true)
+	assert(frame, `no row "{rowName}"`)
+	local button = frame:FindFirstChild(buttonName)
+	assert(button, `no {buttonName} in {rowName}`)
+	World.fire(button, "Activated")
+	World.step(0.3)
+end
 local function press(gui, text: string)
 	local button = findButton(gui, text)
 	assert(button, `no visible button "{text}"`)
@@ -147,6 +156,7 @@ World.step(2)
 check(#World.errors == 0, "client boots without errors")
 check(profileOf(alice).tutorial.step == "dive", "a new player starts in the tutorial")
 check(workspace:FindFirstChild("TutorialCove") == nil, "there is no second dive hole")
+check(next(profileOf(alice).weapons.owned) == nil, "nobody starts with a weapon")
 
 -- ----------------------------------------------------------------------------------------------------
 section("First dive, in the main hole")
@@ -177,7 +187,7 @@ World.fireRemote(alice, "TutorialSkip")
 World.step(2)
 check(profileOf(alice).tutorial.step == "done", "the tutorial can be skipped")
 profileOf(alice).inventory = {}
-profileOf(alice).coins = 0 -- the first mutated relic paid a bonus
+S.PlayerDataService.addCoins(alice, -profileOf(alice).coins) -- the first mutated relic paid a bonus
 
 -- ----------------------------------------------------------------------------------------------------
 section("Bases")
@@ -234,6 +244,11 @@ check(profileOf(alice).inventory[1].id == treasure, "the owner can take it back"
 check(aliceBase ~= nil and noDuplicates(), "no relic exists twice")
 
 -- ----------------------------------------------------------------------------------------------------
+local nameSign = workspace.Bases.Base_Alice.Sign
+local lettering = nameSign:FindFirstChildOfClass("SurfaceGui")
+check(lettering.SizingMode == roblox.Enum.SurfaceGuiSizingMode.PixelsPerStud, "base signs are lettered to scale")
+check(lettering:FindFirstChildOfClass("TextLabel").Text == "Alice's", "with the owner's name")
+
 section("Selling, through the real window")
 local counter = S.GreyboxService.SellPrompt.Parent
 local ids = { treasure }
@@ -301,14 +316,22 @@ sellCheat("selling away from the counter is refused", { profileOf(alice).invento
 check(coins >= 0 and noDuplicates(), "no relic exists twice")
 
 -- ----------------------------------------------------------------------------------------------------
-section("Power Shop")
-place(alice, S.GreyboxService.WeaponPrompt.Parent.Position + Vector3.new(0, 1, 6))
-World.step(1)
+section("The shop")
+local shopGui = gui.Shop
 local Arsenal = World.shared("Config", "Arsenal")
-profileOf(alice).coins = 100
+local function coinsOf(player): number
+	return profileOf(player).coins
+end
+local function setCoins(player, amount: number)
+	S.PlayerDataService.addCoins(player, amount - coinsOf(player))
+end
+check(workspace.Zone:FindFirstChild("GearLocker") == nil, "the old upgrade locker is gone")
+place(alice, S.GreyboxService.ShopPrompt.Parent.Position + Vector3.new(0, 1, 6))
+World.step(1)
+setCoins(alice, 100)
 World.fireRemote(alice, "BuyWeapon", "AbyssalGreatsword")
 World.step(0.2)
-check(not profileOf(alice).weapons.owned.AbyssalGreatsword and profileOf(alice).coins == 100, "no Coins, no sword")
+check(not profileOf(alice).weapons.owned.AbyssalGreatsword and coinsOf(alice) == 100, "no Coins, no sword")
 World.fireRemote(alice, "EquipWeapon", "AbyssalGreatsword")
 World.step(0.2)
 check(profileOf(alice).weapons.equipped == "", "an unowned weapon can't be equipped")
@@ -316,38 +339,87 @@ World.fireRemote(alice, "EquipWeapon", "DiversKnife")
 World.step(0.2)
 check(profileOf(alice).weapons.equipped == "", "nor the knife, until it is bought")
 check(alice.Character:FindFirstChild("HeldWeapon") == nil, "new players hold nothing")
-profileOf(alice).coins = 100000
+setCoins(alice, 100000)
+World.step(1)
+World.trigger(alice, S.GreyboxService.ShopPrompt)
+World.step(1)
+local rowNames = {}
+for _, child in shopGui:FindFirstChild("tank", true).Parent:GetChildren() do
+	if child:IsA("Frame") then
+		rowNames[child.LayoutOrder] = child.Name
+	end
+end
+check(
+	table.concat(rowNames, " ")
+		== "tank fins lamp sonar StunGun SwimFaster ArmorPlating SecondWind Backpack15 Backpack25 Backpack30 Backpack100",
+	"the building opens Power-Ups: old upgrades first, the 100-item backpack last"
+)
+pressRow(shopGui, "tank", "CoinButton")
+check(profileOf(alice).gear.tank == 2 and coinsOf(alice) == 99750, "the Oxygen Tank costs 250 Coins")
+World.step(1)
+pressRow(shopGui, "Backpack15", "CoinButton")
+check(profileOf(alice).backpack == 15 and coinsOf(alice) == 99350, "the 15-item backpack costs 400 Coins")
+World.step(1)
+for _, slots in { 15, 10, 1000, -5, 0 / 0 } do
+	World.fireRemote(alice, "BuyBackpack", slots)
+	World.step(0.5)
+end
+World.fireRemote(alice, "BuyBackpack", "25")
+World.step(0.2)
+check(
+	profileOf(alice).backpack == 15 and coinsOf(alice) == 99350,
+	"owned and made-up sizes are refused, free of charge"
+)
+setCoins(alice, 100000)
+place(alice, S.GreyboxService.WeaponPrompt.Parent.Position + Vector3.new(0, 1, 6))
+World.step(1)
 World.trigger(alice, S.GreyboxService.WeaponPrompt)
 World.step(1)
-local arsenalGui = gui.Arsenal
-press(arsenalGui, "900")
-World.step(0.2)
-check(profileOf(alice).weapons.owned.Cutlass and profileOf(alice).coins == 99100, "the Cutlass costs exactly 900 Coins")
+pressRow(shopGui, "Cutlass", "CoinButton")
+check(profileOf(alice).weapons.owned.Cutlass and coinsOf(alice) == 99100, "the Cutlass costs exactly 900 Coins")
 World.step(1)
 World.fireRemote(alice, "BuyWeapon", "Cutlass")
 World.step(0.2)
-check(profileOf(alice).coins == 99100, "buying it again charges nothing")
+check(coinsOf(alice) == 99100, "buying it again charges nothing")
 World.fireRemote(alice, "BuyWeapon", "DiversKnife")
 World.step(0.2)
-check(profileOf(alice).weapons.owned.DiversKnife and profileOf(alice).coins == 98800, "the knife costs 300 Coins")
+check(profileOf(alice).weapons.owned.DiversKnife and coinsOf(alice) == 98800, "the knife costs 300 Coins")
 World.fireRemote(alice, "EquipWeapon", "Cutlass")
-World.step(1)
-World.step(1)
+World.step(2)
 for _, powerUp in Arsenal.PowerUps do
 	World.fireRemote(alice, "BuyPowerUp", powerUp.id)
 	World.step(0.5)
 end
 check(profileOf(alice).powerUps.StunGun == 1 and profileOf(alice).powerUps.SwimFaster == 1, "power-ups can be bought")
-place(bob, Vector3.new(60, 4, 60))
-profileOf(bob).coins = 5000
-World.fireRemote(bob, "BuyWeapon", "Cutlass")
+local before = coinsOf(alice)
+World.step(1)
+World.fireRemote(alice, "ShopBuyCosmetic", "lamp_teal")
 World.step(0.2)
-check(profileOf(bob).coins == 5000, "nothing can be bought away from the shop")
+check(profileOf(alice).cosmetics.owned.lamp_teal and coinsOf(alice) == before - 150, "lamp colours cost Coins too")
+check(alice.leaderstats.Coins.Value == coinsOf(alice), "the Coin counter agrees with the save")
+World.prompted = {}
+World.fireRemote(alice, "BuyWithRobux", "Weapon_CoralBlade")
+World.step(0.2)
+check(
+	#World.prompted == 0 and not profileOf(alice).weapons.owned.CoralBlade,
+	"a product with no ID yet can't be bought"
+)
+local pearlsShown = 0
+for _, d in alice.PlayerGui:GetDescendants() do
+	if (d:IsA("TextLabel") or d:IsA("TextButton")) and string.find(d.Text, "Pearls") then
+		pearlsShown += 1
+	end
+end
+check(pearlsShown == 0, "no screen mentions Pearls as money")
 
 -- ----------------------------------------------------------------------------------------------------
 section("Diving and collecting")
-profileOf(alice).gear.bag = 3
 toDive(alice)
+check(S.DiveService.getSession(alice).capacity == 15, "the new backpack is on the dive")
+local coinsNow = coinsOf(alice)
+World.fireRemote(alice, "BuyBackpack", 25)
+World.step(0.2)
+check(profileOf(alice).backpack == 15 and coinsOf(alice) == coinsNow, "nothing can be bought on a dive")
 safe(alice)
 check(gui.Combat and findButton(gui.Hud, "DIVE") == nil, "the dive starts and the HUD switches over")
 check(alice.Character:FindFirstChild("Weapon", true) or #alice.Character:GetChildren() > 13, "the weapon is in hand")
@@ -390,11 +462,14 @@ for _, entry in floorItems do
 	unreachable += if S.GreyboxService.roomAt(entry.position) then 0 else 1
 end
 check(unreachable == 0, "all of them inside rooms")
+local function relicSlots(): number
+	return #S.DiveService.getSession(alice).carried
+end
 toDive(alice)
 safe(alice)
 for _, kind in { "Seashell", "OldBarrel", "TreasureChest" } do
 	for _, entry in floorItems do
-		if entry.key == kind and not entry.takenAt then
+		if entry.key == kind and entry.native == kind and not entry.takenAt then
 			local pickup = entry.model.ItemAnchor:FindFirstChildOfClass("ProximityPrompt")
 			local held = S.DiveService.getSession(alice).carried
 			local had = #held
@@ -411,25 +486,101 @@ for _, kind in { "Seashell", "OldBarrel", "TreasureChest" } do
 			World.trigger(alice, pickup)
 			check(#held == had + 1 and held[#held].relicKey == kind, "taken once")
 			check(entry.model.Parent == nil, "and gone from the floor")
+			check(relicSlots() == had + 1, "one backpack slot each, whatever it weighs")
 			break
 		end
 	end
 end
-local shell
+local taken = {}
 for _, entry in floorItems do
-	shell = shell or (entry.takenAt and Relics.Defs[entry.key].rarity == "Common" and entry) or nil
+	if entry.takenAt then
+		table.insert(taken, entry)
+	end
 end
-World.step(100)
-check(
-	shell.takenAt ~= nil or (rootOf(alice).Position - shell.position).Magnitude > 40,
-	"nothing regrows in plain sight"
+place(alice, taken[1].position + Vector3.new(0, 3, 0))
+World.step(28)
+check(#taken == 3 and taken[1].takenAt and taken[2].takenAt and taken[3].takenAt, "nothing returns early")
+World.step(4)
+local back = 0
+for _, entry in taken do
+	back += if not entry.takenAt and entry.model.Parent == entry.home then 1 else 0
+end
+check(back == 3, "all of it is back after 30 s, even with a diver there")
+World.step(40)
+local occupied, doubled = {}, 0
+for _, entry in floorItems do
+	doubled += if occupied[tostring(entry.position)] then 1 else 0
+	occupied[tostring(entry.position)] = true
+	for _, child in entry.home:GetChildren() do
+		if child:IsA("Model") and child:FindFirstChild("ItemAnchor") and child ~= entry.model then
+			doubled += if (child.ItemAnchor.Position - entry.position).Magnitude < 0.1 then 1 else 0
+		end
+	end
+end
+check(doubled == 0, "with only ever one thing on each spot")
+
+-- The room relics follow the same rule.
+local relicSpot
+for _, part in workspace.Relics:GetChildren() do
+	relicSpot = relicSpot or (not part:GetAttribute("TutorialFor") and part) or nil
+end
+local relicAt = relicSpot.Position
+place(alice, relicAt + Vector3.new(0, 2, 0))
+World.trigger(alice, relicSpot:FindFirstChildOfClass("ProximityPrompt"))
+World.step(0.1)
+local function relicsAt(): number
+	local n = 0
+	for _, part in workspace.Relics:GetChildren() do
+		n += if (part.Position - relicAt).Magnitude < 1 then 1 else 0
+	end
+	return n
+end
+check(relicsAt() == 0, "a room relic is taken")
+World.step(28)
+check(relicsAt() == 0, "its spot stays empty for a while")
+World.step(4)
+check(relicsAt() == 1, "and has exactly one new relic after 30 s")
+
+-- A full backpack, and what happens to a big haul.
+S.DiveService.getSession(alice).capacity = relicSlots()
+World.trigger(
+	alice,
+	(function()
+		for _, part in workspace.Relics:GetChildren() do
+			if (part.Position - relicAt).Magnitude < 1 then
+				return part:FindFirstChildOfClass("ProximityPrompt")
+			end
+		end
+		error("no relic")
+	end)()
 )
+World.step(0.1)
+check(relicsAt() == 1, "a full backpack takes nothing more")
+S.RelicService.dropAt(
+	S.GreyboxService.roomCenter("0,0"),
+	(function()
+		local haul = {}
+		for i = 1, 60 do
+			haul[i] = S.RelicService.create("Seashell")
+		end
+		return haul
+	end)()
+)
+local dropped, closest = {}, math.huge
+for _, part in workspace.Relics:GetChildren() do
+	if part.Name == "Seashell" then
+		table.insert(dropped, part.Position)
+	end
+end
+for i = 1, #dropped do
+	for j = i + 1, #dropped do
+		closest = math.min(closest, (dropped[i] - dropped[j]).Magnitude)
+	end
+end
+check(#dropped == 60 and closest > 2, `60 dropped relics don't pile up (closest {math.floor(closest * 10) / 10} studs)`)
 place(alice, Vector3.new(0, -10, 0))
-place(bob, S.GreyboxService.roomCenter(S.GreyboxService.roomsAwayFromStart()[1])) -- Bob was watching it
 World.step(1)
 surface(alice)
-World.step(10)
-check(shell.takenAt == nil and shell.model.Parent ~= nil, "it grows back once nobody is near")
 profileOf(alice).inventory = {}
 
 section("Giant clam")
@@ -482,7 +633,7 @@ local function fight(player, creature, limit: number): number
 	end
 	return World.now() - started
 end
-check(#living("Stinger") == 3 and #living("Drifter") == 1, "three Stingers and a Drifter patrol")
+check(#living("Stinger") == 1 and #living("Drifter") == 1, "exactly two jellyfish: one Stinger, one Drifter")
 local stinger = living("Stinger")[1]
 place(alice, S.GreyboxService.roomCenter("0,0"))
 local healthBefore = stinger.health
@@ -495,7 +646,13 @@ check(stinger.health == healthBefore, "attacks out of reach, or with junk aim, d
 
 -- Stun
 local drifter = living("Drifter")[1]
-place(alice, drifter.part.Position + Vector3.new(0, 0, 9))
+-- In front of it, on the room's side: the other side may be behind a wall.
+local function approach(creature, gap: number)
+	local at = creature.part.Position
+	local inward = S.GreyboxService.roomCenter(S.GreyboxService.roomAt(at) :: string) - at
+	place(alice, at + (if inward.Magnitude > 1 then inward.Unit else Vector3.xAxis) * gap)
+end
+approach(drifter, 9)
 World.camera.CFrame = CFrame.lookAt(rootOf(alice).Position, drifter.part.Position)
 World.fireRemote(alice, "FireStun", (drifter.part.Position - rootOf(alice).Position).Unit)
 World.step(0.3)
@@ -509,7 +666,7 @@ check(drifter.state ~= "Stunned", "and free after 10 s: the gun can't be fired a
 World.step(10)
 
 -- The same through the real keys
-place(alice, drifter.part.Position + Vector3.new(0, 0, 5))
+approach(drifter, 5)
 World.camera.CFrame = CFrame.lookAt(rootOf(alice).Position, drifter.part.Position)
 local healthThen = drifter.health
 local Input = roblox.Enum.UserInputState
@@ -518,10 +675,7 @@ World.actions.Attack("Attack", Input.End)
 World.step(0.2)
 check(drifter.health < healthThen, "clicking attacks")
 World.step(12)
--- From the room's side of it: the other side may be behind a wall.
-local middle = S.GreyboxService.roomCenter(S.GreyboxService.roomAt(drifter.part.Position) :: string)
-local inward = middle - drifter.part.Position
-place(alice, drifter.part.Position + (if inward.Magnitude > 1 then inward.Unit else Vector3.xAxis) * 7)
+approach(drifter, 7)
 World.camera.CFrame = CFrame.lookAt(rootOf(alice).Position, drifter.part.Position)
 World.actions.StunGun("StunGun", Input.Begin)
 World.step(0.2)
@@ -540,7 +694,7 @@ check(#labels == 1, "a countdown shows over the stunned creature")
 World.step(12)
 
 -- Cooldown can't be beaten
-place(alice, drifter.part.Position + Vector3.new(0, 0, 5))
+approach(drifter, 5)
 local hits = drifter.health
 for _ = 1, 30 do
 	World.fireRemote(alice, "Attack", (drifter.part.Position - rootOf(alice).Position).Unit)
@@ -628,7 +782,7 @@ World.step(1)
 World.fireRemote(alice, "ShopEquip", "tail_mermaid")
 World.fireRemote(alice, "ShopBuyCosmetic", "tail_mermaid")
 World.step(0.3)
-check(alice:GetAttribute("Cosmetic_tail") == nil, "a tail can't be equipped or bought with Pearls")
+check(alice:GetAttribute("Cosmetic_tail") == nil, "a tail can't be equipped or bought with Coins")
 profileOf(alice).cosmetics.owned.tail_mermaid = true
 profileOf(alice).cosmetics.equipped.tail = "tail_mermaid"
 World.step(1)
@@ -769,7 +923,7 @@ World.onFrame = nil
 check(outside == 0, "no creature ever leaves the rooms")
 check(stuckWorst < 8, `no jellyfish stays put for long (longest pause {math.floor(stuckWorst * 10) / 10} s)`)
 check(noDuplicates(), "no relic exists twice")
-check(#living("Warden") <= 1 and #living("Stinger") <= 3 and #living("Drifter") <= 1, "no extra creatures")
+check(#living("Warden") <= 1 and #living("Stinger") <= 1 and #living("Drifter") <= 1, "never more than two jellyfish")
 print(`  ({deaths} dives started, {#workspace.Relics:GetChildren()} relics in the world)`)
 
 -- ----------------------------------------------------------------------------------------------------

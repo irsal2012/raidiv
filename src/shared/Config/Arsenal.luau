@@ -1,5 +1,6 @@
 --!strict
--- The Power Shop: weapons and power-ups, both bought with Coins and kept forever. Prices and
+-- Weapons and power-ups, bought with Coins and kept forever. Weapons can also be bought with
+-- Robux (Config/Monetization products), which unlocks exactly the same thing. Prices and
 -- effects are read on the server only; the client uses this table for display.
 --
 -- Weapons: damage per hit, reach in studs, seconds between hits, and how wide the swing is

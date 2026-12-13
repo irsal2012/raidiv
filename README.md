@@ -2,7 +2,7 @@
 
 A co-op underwater extraction game for Roblox (13+). Squads of 1–4 dive into a flooded, sealed-off city, grab valuable relics, and try to get back to the surface before their oxygen runs out or something down there finds them.
 
-**Status:** Grey-box game with Phase 1–3 systems in code: a seeded zone generator, 4 creatures you can fight, weapons and power-ups, giant clams, rooms where everything on the floor can be taken, squads with revive and pings, saving, a collection book, player bases, daily currents, a tutorial, sonar, a shop with safe Robux handling, anti-cheat flags, and audio plumbing. Lint, format, 52 unit tests and strict type checks run in CI, and `tests/sim` plays the real code through in a simulated engine. Most of it has **not yet been playtested** in Studio. See [doc/06-build-plan.md](doc/06-build-plan.md).
+**Status:** Grey-box game with Phase 1–3 systems in code: a seeded zone generator, 4 creatures you can fight, weapons and power-ups, giant clams, rooms where everything on the floor can be taken, squads with revive and pings, saving, a collection book, player bases, daily currents, a tutorial, sonar, a shop with safe Robux handling, anti-cheat flags, and audio plumbing. Lint, format, 57 unit tests and strict type checks run in CI, and `tests/sim` plays the real code through in a simulated engine. Most of it has **not yet been playtested** in Studio. See [doc/06-build-plan.md](doc/06-build-plan.md).
 
 ## Quick start
 
@@ -34,18 +34,18 @@ Press **Play**. For co-op, use **Test → Clients and Servers** with 2–4 playe
 | Swim up / down | Space / C or Ctrl | A / L2 | Up / Down buttons |
 | Attack (hold to keep swinging) | Left click | R2 | Attack button |
 | Stun gun (once bought) | Q | L1 | Stun button |
-| Take relic / use counter, locker, pedestal | Hold E | Hold X | Tap prompt |
+| Take relic / use counter, shop, pedestal | Hold E | Hold X | Tap prompt |
 | Sprint (hold) | Shift | L3 | Sprint button |
 | Toggle lamp | F | Y | Lamp button |
 | Ping for squad | G | R1 | Ping button |
 | Drop heaviest relic | X | B | Drop button |
 | Hide UI (clip mode) | H | | |
-| **Studio only:** +5000 Coins, +500 Pearls | P | | |
+| **Studio only:** +5000 Coins | P | | |
 | **Studio only:** summon the Warden in your room (while diving) | K | | |
 
-Climb the yellow ladder out of the shaft to extract. Pick relics to sell at the gold counter, upgrade at the blue locker, buy weapons and power-ups at the two stands beside the shaft, and use the SQUAD, ITEMS, BOOK and SHOP buttons on the left. To replay the new-player tutorial in Studio, add a boolean attribute `ForceTutorial` to Workspace. To reproduce a zone layout, add a number attribute `ZoneSeed`. To try every Robux cosmetic in Studio before its pass exists, add a boolean attribute `PreviewPasses` (ignored in the live game).
+Climb the yellow ladder out of the shaft to extract. Pick relics to sell at the gold counter, spend Coins at the SHOP building (power-ups, weapons, backpacks, looks; the two stands beside the shaft open the same window), and use the SQUAD, ITEMS, BOOK and SHOP buttons on the left. To replay the new-player tutorial in Studio, add a boolean attribute `ForceTutorial` to Workspace. To reproduce a zone layout, add a number attribute `ZoneSeed`. To try every Robux cosmetic in Studio before its pass exists, add a boolean attribute `PreviewPasses` (ignored in the live game).
 
-There are five bases, so set **Max Players to 5** in the experience's settings. Robux items stay hidden from players until their IDs are filled in in `src/shared/Config/Monetization.luau`.
+There are five bases, so set **Max Players to 5** in the experience's settings. Robux items stay hidden from players until their IDs are filled in in `src/shared/Config/Monetization.luau`; [doc/04 §2](doc/04-monetization-liveops.md) lists every pass and product to create.
 
 ## Development
 
@@ -69,7 +69,7 @@ Recommended VS Code extensions: **Luau Language Server** (JohnnyMorganz.luau-lsp
 src/
 ├── shared/      → ReplicatedStorage.Shared
 │   ├── Art/       Relic and weapon models, built from parts
-│   ├── Config/    All tuning numbers and content: relics, gear, creatures, zone, currents, shop, audio ids
+│   ├── Config/    All tuning numbers and content: relics, gear, backpacks, creatures, zone, currents, shop, audio ids
 │   ├── Logic/     Pure game math, no Roblox APIs, so it's unit-testable
 │   ├── Net/       RemoteEvent registry
 │   └── Types.luau Profile and dive state types

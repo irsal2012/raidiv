@@ -13,7 +13,7 @@ export type RelicDef = {
 	displayName: string,
 	rarity: Rarity,
 	value: number, -- base Coins
-	weight: number, -- counts against bag capacity, slows swimming
+	weight: number, -- slows swimming and drains air; every relic takes one backpack slot
 	noise: number, -- studs; creatures within this radius hear pickup/drop
 	shape: Shape?, -- placeholder part shape; Block if unset
 	source: Source?, -- "zone" if unset
@@ -359,7 +359,7 @@ Relics.Defs = table.freeze({
 		source = "monster",
 	},
 	JellyHeart = {
-		displayName = "Luminous Jelly Heart",
+		displayName = "Luminous Jelly Soul",
 		rarity = "Epic",
 		value = 900,
 		weight = 2,
@@ -528,6 +528,52 @@ Relics.Defs = table.freeze({
 		value = 260,
 		weight = 7,
 		noise = 24,
+		shape = "Block",
+		source = "floor",
+	},
+	-- Surprise finds: now and then a floor spot turns one up (Config/Zone FloorLoot)
+	SandDollar = {
+		displayName = "Perfect Sand Dollar",
+		rarity = "Common",
+		value = 12,
+		weight = 1,
+		noise = 3,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	SunkenDoubloon = {
+		displayName = "Sunken Doubloon",
+		rarity = "Uncommon",
+		value = 50,
+		weight = 1,
+		noise = 6,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	DriftPearl = {
+		displayName = "Drift Pearl",
+		rarity = "Uncommon",
+		value = 68,
+		weight = 1,
+		noise = 5,
+		shape = "Ball",
+		source = "floor",
+	},
+	JeweledGoblet = {
+		displayName = "Jeweled Goblet",
+		rarity = "Epic",
+		value = 600,
+		weight = 3,
+		noise = 14,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	SirenMask = {
+		displayName = "Siren Queen's Mask",
+		rarity = "Legendary",
+		value = 2400,
+		weight = 4,
+		noise = 16,
 		shape = "Block",
 		source = "floor",
 	},

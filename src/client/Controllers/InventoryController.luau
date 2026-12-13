@@ -1,6 +1,6 @@
 --!strict
 -- The inventory window, behind the ITEMS button: relics (this dive's bag and the unsold pile),
--- gear to equip, and cosmetics to wear. Also shows the "Will show when player swims" note beside
+-- gear to equip (and the backpack size), and cosmetics to wear. Also shows the "Will show when player swims" note beside
 -- the button each time a mermaid tail is equipped. Read-only views of server state; every
 -- equip is a request the server checks.
 
@@ -13,6 +13,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local Config = Shared:WaitForChild("Config")
 local ArsenalConfig = require(Config:WaitForChild("Arsenal"))
 local Cosmetics = require(Config:WaitForChild("Cosmetics"))
+local Gear = require(Config:WaitForChild("Gear"))
 local Palette = require(Config:WaitForChild("Palette"))
 local Format = require(Shared:WaitForChild("Logic"):WaitForChild("Format"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
@@ -39,17 +40,24 @@ function InventoryController.start()
 
 	local window = Ui.window(gui, "Inventory", 560, 450)
 	local panel = window.panel
+	window.title.Size = UDim2.new(0.4, 0, 0, 28)
+	local capacityText =
+		Ui.label(panel, "", UDim2.new(0.4, 0, 0, 16), UDim2.new(0.6, -66, 0, 22), Color3.fromRGB(230, 170, 120))
+	capacityText.TextXAlignment = Enum.TextXAlignment.Right
 	local list = Ui.scroller(panel, UDim2.fromOffset(16, 100), UDim2.new(1, -32, 1, -114), 6)
 
-	local inventory: Types.InventoryState = { stored = {}, carried = {} }
+	local inventory: Types.InventoryState = { stored = {}, carried = {}, capacity = 0 }
 	local arsenal: Types.ArsenalState = {
 		coins = 0,
 		ownedWeapons = {},
 		equippedWeapon = "",
 		powerUps = {},
+		gear = {},
+		backpack = 0,
 	}
 	local shop: Types.ShopState? = nil
 	local tab = "relics"
+	local diving = false
 	local order = 0
 
 	local function heading(text: string)
@@ -86,20 +94,17 @@ function InventoryController.start()
 				UDim2.new(0.5, -60, 0, 16),
 				Palette.Rarity[group.rarity]
 			)
-			local worth = Ui.label(
-				frame,
-				`{Format.thousands(group.value * #group.ids)} Coins`,
-				UDim2.new(0.66, 0, 0, 16),
-				UDim2.new(0.34, -12, 0, 20),
-				Ui.Gold
+			Ui.amount(frame, UDim2.new(0.66, 0, 0, 17), UDim2.new(0.34, -12, 0, 20), Enum.TextXAlignment.Right)(
+				Format.thousands(group.value * #group.ids)
 			)
-			worth.TextXAlignment = Enum.TextXAlignment.Right
 		end
 	end
 
 	local function renderRelics()
 		if #inventory.carried > 0 then
-			heading(`In your bag on this dive ({#inventory.carried}): get out alive to keep them`)
+			heading(
+				`In your backpack on this dive ({#inventory.carried}/{inventory.capacity}): get out alive to keep them`
+			)
 			relicRows(inventory.carried)
 		end
 		heading(`Unsold relics ({#inventory.stored})`)
@@ -143,28 +148,27 @@ function InventoryController.start()
 			end)
 		end
 		if not armed then
-			empty("None yet. Sell what you find, then buy a knife at the weapon stand.")
+			empty("None yet. Sell what you find, then buy a knife at the SHOP.")
 		end
 		heading("Power-ups")
-		local any = false
+		local function owned(name: string, effect: string)
+			local frame = row(40)
+			Ui.label(frame, name, UDim2.fromOffset(12, 10), UDim2.new(0.5, -12, 0, 20))
+			Ui.label(frame, effect, UDim2.new(0.5, 0, 0, 11), UDim2.new(0.5, -12, 0, 18), Ui.Soft).TextXAlignment =
+				Enum.TextXAlignment.Right
+		end
+		owned("Backpack", `{arsenal.backpack} items`)
+		for _, key in Gear.Shop do
+			local track, level = Gear.Tracks[key], arsenal.gear[key] or 0
+			if level > 0 then
+				owned(`{track.displayName}  Lv {level}`, `{track.values[level]}{track.unit}`)
+			end
+		end
 		for _, powerUp in ArsenalConfig.PowerUps do
 			local level = arsenal.powerUps[powerUp.id] or 0
 			if level > 0 then
-				any = true
-				local frame = row(40)
-				Ui.label(frame, `{powerUp.name}  Lv {level}`, UDim2.fromOffset(12, 10), UDim2.new(0.5, -12, 0, 20))
-				Ui.label(
-					frame,
-					`{powerUp.values[level]}{powerUp.unit}`,
-					UDim2.new(0.5, 0, 0, 11),
-					UDim2.new(0.5, -12, 0, 18),
-					Ui.Soft
-				).TextXAlignment =
-					Enum.TextXAlignment.Right
+				owned(`{powerUp.name}  Lv {level}`, `{powerUp.values[level]}{powerUp.unit}`)
 			end
-		end
-		if not any then
-			empty("None yet. Visit the power-up bench by the shaft.")
 		end
 	end
 
@@ -215,6 +219,16 @@ function InventoryController.start()
 		end
 	end
 
+	-- Backpack use while diving, its size otherwise.
+	local function refreshCapacity()
+		local carried, size = #inventory.carried, inventory.capacity
+		capacityText.Text = if diving then `Backpack {carried} / {size}` else `Backpack holds {size}`
+		openButton.Text = if diving
+			then `BAG {carried}/{size}`
+			elseif #inventory.stored > 0 then `ITEMS {#inventory.stored}`
+			else "ITEMS"
+	end
+
 	local function render()
 		if not window.isOpen() then
 			return
@@ -253,9 +267,7 @@ function InventoryController.start()
 
 	Remotes.get("InventoryState").OnClientEvent:Connect(function(state: Types.InventoryState)
 		inventory = state
-		openButton.Text = if #state.stored + #state.carried > 0
-			then `ITEMS {#state.stored + #state.carried}`
-			else "ITEMS"
+		refreshCapacity()
 		if tab == "relics" then
 			render()
 		end
@@ -270,6 +282,12 @@ function InventoryController.start()
 		shop = state
 		if tab == "cosmetics" then
 			render()
+		end
+	end)
+	Remotes.get("DiveState").OnClientEvent:Connect(function(state: Types.DiveState)
+		if state.diving ~= diving then
+			diving = state.diving
+			refreshCapacity()
 		end
 	end)
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")

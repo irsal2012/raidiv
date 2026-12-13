@@ -6,6 +6,11 @@ local process = require("@lune/process")
 
 local Relics = require("../src/shared/Config/Relics")
 local Gear = require("../src/shared/Config/Gear")
+local BackpackConfig = require("../src/shared/Config/Backpack")
+local Backpack = require("../src/shared/Logic/Backpack")
+local Migrations = require("../src/shared/Logic/Migrations")
+local FloorLoot = require("../src/shared/Logic/FloorLoot")
+local ZoneLoot = require("../src/shared/Config/Zone")
 local Oxygen = require("../src/shared/Config/Oxygen")
 local Swim = require("../src/shared/Config/Swim")
 local Creatures = require("../src/shared/Config/Creatures")
@@ -148,41 +153,46 @@ end)
 
 test("sprinting with a load drains faster and never goes negative", function()
 	local idle = OxygenMath.drainPerSecond(Oxygen, false, 0)
-	local loaded = OxygenMath.drainPerSecond(Oxygen, true, 10)
+	local loaded = OxygenMath.drainPerSecond(Oxygen, true, 1)
 	assert(loaded > idle, "loaded sprint should drain faster")
-	expectEq(OxygenMath.step(Oxygen, 1, 100, true, 10), 0)
+	expectEq(OxygenMath.step(Oxygen, 1, 100, true, 1), 0)
+end)
+
+test("air runs out a little faster than it used to, but a starter tank still lasts a good dive", function()
+	local tank = Gear.valueAt("tank", 1) :: number
+	local idle = tank / OxygenMath.drainPerSecond(Oxygen, false, 0)
+	assert(idle < 180 and idle > 150, `a starter tank lasts {idle} s idle`)
+	local worst = tank / OxygenMath.drainPerSecond(Oxygen, true, 1)
+	assert(worst > 60, `and {worst} s sprinting fully loaded`)
 end)
 
 test("swim speed drops with load and rises with sprint", function()
-	expectEq(SwimMath.speed(Swim, 16, false, 0, 10), 16)
-	expectNear(SwimMath.speed(Swim, 16, false, 10, 10), 16 * Swim.FullBagSpeedFactor)
-	expectNear(SwimMath.speed(Swim, 16, true, 0, 10), 16 * Swim.SprintMultiplier)
-	-- Overloading past capacity is clamped.
-	expectNear(SwimMath.speed(Swim, 16, false, 50, 10), 16 * Swim.FullBagSpeedFactor)
+	expectEq(SwimMath.speed(Swim, 16, false, 0), 16)
+	expectNear(SwimMath.speed(Swim, 16, false, 1), 16 * Swim.FullBagSpeedFactor)
+	expectNear(SwimMath.speed(Swim, 16, true, 0), 16 * Swim.SprintMultiplier)
+	expectNear(SwimMath.speed(Swim, 16, false, 5), 16 * Swim.FullBagSpeedFactor) -- clamped
 end)
 
 test("a starter diver can swim away from every jellyfish, but a full bag can't", function()
 	local baseSpeed = Gear.valueAt("fins", 1) :: number
-	local capacity = Gear.valueAt("bag", 1) :: number
 	for _, kind in { "Stinger", "Drifter" } do
 		local chase = (Creatures :: any)[kind].chaseSpeed
-		assert(SwimMath.speed(Swim, baseSpeed, false, 0, capacity) > chase, `{kind} outruns an unloaded swimmer`)
-		assert(SwimMath.speed(Swim, baseSpeed, false, capacity, capacity) < chase, `{kind} can't catch a full bag`)
+		assert(SwimMath.speed(Swim, baseSpeed, false, 0) > chase, `{kind} outruns an unloaded swimmer`)
+		assert(SwimMath.speed(Swim, baseSpeed, false, 1) < chase, `{kind} can't catch a full bag`)
+		-- Room to get away: a starter diver opens the gap by at least 3 studs every second.
+		assert(baseSpeed - chase >= 3, `{kind} is too fast to escape fairly`)
 	end
+	expectEq(Creatures.StingerCount, 1) -- with the one Drifter: two jellyfish
 end)
 
 test("the Warden catches a full-bag diver but not an unloaded one", function()
 	local baseSpeed = Gear.valueAt("fins", 1) :: number
-	local capacity = Gear.valueAt("bag", 1) :: number
 	local warden = Creatures.Warden.chaseSpeed
-	assert(SwimMath.speed(Swim, baseSpeed, false, 0, capacity) > warden, "unloaded swim should outrun the Warden")
-	assert(
-		SwimMath.speed(Swim, baseSpeed, true, capacity, capacity) < warden,
-		"full-bag sprint should not outrun the Warden"
-	)
+	assert(SwimMath.speed(Swim, baseSpeed, false, 0) > warden, "unloaded swim should outrun the Warden")
+	assert(SwimMath.speed(Swim, baseSpeed, true, 1) < warden, "full-bag sprint should not outrun the Warden")
 	-- At the top fins level a full bag must still be a liability.
 	local topSpeed = Gear.valueAt("fins", Gear.MaxLevel) :: number
-	assert(SwimMath.speed(Swim, topSpeed, false, capacity, capacity) < warden, "maxed fins, full bag, no sprint")
+	assert(SwimMath.speed(Swim, topSpeed, false, 1) < warden, "maxed fins, full bag, no sprint")
 end)
 
 test("lamp range fits SpotLight's 60-stud cap", function()
@@ -192,7 +202,7 @@ test("lamp range fits SpotLight's 60-stud cap", function()
 end)
 
 test("upgrade check covers ok, broke, maxed and unknown tracks", function()
-	local levels = { tank = 1, fins = 1, lamp = 1, bag = 1, sonar = 0, suit = 1 }
+	local levels = { tank = 1, fins = 1, lamp = 1, sonar = 0, suit = 1 }
 	local result, cost = Upgrade.check(Gear, levels, 250, "tank")
 	expectEq(result, "ok")
 	expectEq(cost, 250)
@@ -402,40 +412,148 @@ test("tutorial ignores out-of-order events, handles empty extraction and skip", 
 end)
 
 local function storeProfile(): any
-	return { pearls = 0, purchases = {}, cosmetics = { owned = {}, equipped = {} }, vipLastClaimDay = 0 }
+	return {
+		coins = 0,
+		purchases = {},
+		cosmetics = { owned = {}, equipped = {} },
+		vipLastClaimDay = 0,
+		weapons = { owned = {}, equipped = "" },
+		backpack = 10,
+	}
 end
 
-local TEST_PACKS = { { key = "A", id = 111, pearls = 100 }, { key = "B", id = 0, pearls = 999 } }
+local TEST_PRODUCTS: { any } = {
+	{ key = "A", id = 111, kind = "coins", coins = 100 },
+	{ key = "B", id = 0, kind = "coins", coins = 999 },
+	{ key = "C", id = 222, kind = "weapon", item = "Cutlass" },
+	{ key = "D", id = 333, kind = "backpack", slots = 25 },
+}
+local function receipt(data: any, purchaseId: string, productId: number): (string, any?, number)
+	return Store.applyReceipt(data, purchaseId, productId, TEST_PRODUCTS, function()
+		return 777
+	end)
+end
 
 test("receipts grant once, ignore duplicates, unknown and not-yet-created products", function()
 	local data = storeProfile()
-	local outcome, pearls = Store.applyReceipt(data, "p1", 111, TEST_PACKS)
+	local outcome, product, coins = receipt(data, "p1", 111)
 	expectEq(outcome, "granted")
-	expectEq(pearls, 100)
-	expectEq(data.pearls, 100)
+	expectEq(product.key, "A")
+	expectEq(coins, 100)
 	-- Roblox retries the same receipt: nothing more is granted.
-	expectEq((Store.applyReceipt(data, "p1", 111, TEST_PACKS)), "duplicate")
-	expectEq(data.pearls, 100)
+	outcome, product, coins = receipt(data, "p1", 111)
+	expectEq(outcome, "duplicate")
+	expectEq(product, nil)
+	expectEq(coins, 0)
 	-- Product id 0 means "not created yet" and must never match.
-	expectEq((Store.applyReceipt(data, "p2", 0, TEST_PACKS)), "unknown_product")
-	expectEq((Store.applyReceipt(data, "p3", 222, TEST_PACKS)), "unknown_product")
+	expectEq((receipt(data, "p2", 0)), "unknown_product")
+	expectEq((receipt(data, "p3", 999)), "unknown_product")
 	expectEq(data.purchases.p2, nil)
-	expectEq(data.pearls, 100)
+	-- The same pack can be bought again.
+	expectEq((receipt(data, "p4", 111)), "granted")
+end)
+
+test("Robux unlocks the same weapon and backpack, for good, and never takes money for nothing", function()
+	local data = storeProfile()
+	expectEq((receipt(data, "w1", 222)), "granted")
+	expectEq((Arsenal.equippedWeapon(data, ArsenalConfig) :: any).id, "Cutlass")
+	data.coins = 1e6
+	expectEq((Arsenal.buyWeapon(data, ArsenalConfig, "Cutlass")), "owned")
+	-- Paid twice (e.g. bought with Coins while Roblox's prompt was open): its Coin price instead.
+	local outcome, _, coins = receipt(data, "w2", 222)
+	expectEq(outcome, "already_owned")
+	expectEq(coins, 777)
+	expectEq((receipt(data, "w2", 222)), "duplicate")
+
+	expectEq((receipt(data, "b1", 333)), "granted")
+	expectEq(data.backpack, 25)
+	data.backpack = 100
+	expectEq((receipt(data, "b2", 333)), "already_owned")
+	expectEq(data.backpack, 100) -- never shrinks
+end)
+
+test("backpacks: buy once, keep forever, never downgrade", function()
+	local data: any = { coins = 1000 }
+	expectEq(Backpack.capacity(data, BackpackConfig), 10)
+	expectEq((Backpack.buy(data, BackpackConfig, 10)), "unknown")
+	expectEq((Backpack.buy(data, BackpackConfig, 1e9)), "unknown")
+	expectEq((Backpack.buy(data, BackpackConfig, 0 / 0)), "unknown")
+	expectEq((Backpack.buy(data, BackpackConfig, 100)), "not_enough_coins")
+	local result, cost = Backpack.buy(data, BackpackConfig, 15)
+	expectEq(result, "ok")
+	expectEq(cost, 400)
+	expectEq(Backpack.capacity(data, BackpackConfig), 15)
+	expectEq((Backpack.buy(data, BackpackConfig, 15)), "owned")
+	data.coins = 1e6
+	expectEq((Backpack.buy(data, BackpackConfig, 30)), "ok") -- sizes can be skipped
+	expectEq((Backpack.buy(data, BackpackConfig, 25)), "owned") -- and the smaller one isn't sold again
+	expectEq(Backpack.capacity(data, BackpackConfig), 30)
+	-- Sizes and prices as designed: 25 -> 30 is a small step, 100 a huge one.
+	local slots, prices = {}, {}
+	for i, tier in BackpackConfig.Tiers do
+		slots[i], prices[i] = tier.slots, tier.price
+	end
+	expectEq(table.concat(slots, ","), "15,25,30,100")
+	assert(prices[2] > prices[1] * 3 and prices[3] < prices[2] * 2 and prices[4] > prices[3] * 10, "price steps")
+	expectEq(Backpack.load(BackpackConfig, 0, 10), 0)
+	expectEq(Backpack.load(BackpackConfig, 1e4, 10), 1)
+	assert(
+		Backpack.load(BackpackConfig, 20, 100) < Backpack.load(BackpackConfig, 20, 15),
+		"a bigger pack carries easier"
+	)
+end)
+
+test("old saves: Pearls become Coins and bag levels become backpacks, with nothing lost", function()
+	local old: any = { version = 1, coins = 500, pearls = 30, gear = { tank = 2, bag = 5 } }
+	Migrations.run(old, BackpackConfig)
+	expectEq(old.version, Migrations.Current)
+	expectEq(old.coins, 800)
+	expectEq(old.pearls, nil)
+	expectEq(old.backpack, 30)
+	expectEq(old.gear.bag, nil)
+	Migrations.run(old, BackpackConfig) -- running again changes nothing
+	expectEq(old.coins, 800)
+	for level, weight in { 10, 14, 18, 23, 28 } do -- the old capacities
+		assert(BackpackConfig.OldBagLevels[level] >= weight, `bag level {level} lost space`)
+	end
+	expectEq(#BackpackConfig.OldBagLevels, 5)
+end)
+
+test("floor loot: commons stay put, taken rares mostly don't come back, treasures are scarce", function()
+	local rng = seeded(5)
+	local config = ZoneLoot.FloorLoot
+	for _ = 1, 200 do
+		expectEq(FloorLoot.roll(config, "TreasureChest", "Rare", true, rng), "TreasureChest")
+	end
+	local same, chests, rolled = 0, 0, {}
+	for _ = 1, 20000 do
+		same += if FloorLoot.roll(config, "Seashell", "Common", false, rng) == "Seashell" then 1 else 0
+		local key = FloorLoot.roll(config, "TreasureChest", "Rare", false, rng)
+		chests += if key == "TreasureChest" then 1 else 0
+		local rarity = Relics.Defs[key].rarity -- also proves every key exists
+		rolled[rarity] = (rolled[rarity] or 0) + 1
+	end
+	assert(same > 18000, "commons should mostly return as themselves")
+	assert(chests < 20000 * 0.35, `chests came back {chests} times in 20000`)
+	assert((rolled.Epic or 0) < 200 and (rolled.Legendary or 0) < 60, "treasures should be scarce")
+	assert((rolled.Epic or 0) > 0, "but possible")
+	expectEq(ZoneLoot.RespawnSeconds, 30)
 end)
 
 test("cosmetics: buy, refuse when broke or owned, equip, default fallback", function()
 	local data = storeProfile()
 	expectEq(Store.equipped(data, CosmeticsCatalog, "lamp").id, "lamp_standard")
-	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "lamp_teal"), "not_enough_pearls")
-	data.pearls = 200
-	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "lamp_teal"), "ok")
-	expectEq(data.pearls, 50)
-	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "lamp_teal"), "owned")
-	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "lamp_standard"), "owned") -- free items
+	expectEq((Store.buyCosmetic(data, CosmeticsCatalog, "lamp_teal")), "not_enough_coins")
+	data.coins = 200
+	local outcome, cost = Store.buyCosmetic(data, CosmeticsCatalog, "lamp_teal")
+	expectEq(outcome, "ok")
+	expectEq(cost, 150)
+	expectEq((Store.buyCosmetic(data, CosmeticsCatalog, "lamp_teal")), "owned")
+	expectEq((Store.buyCosmetic(data, CosmeticsCatalog, "lamp_standard")), "owned") -- free items
 	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "lamp_violet"), "not_owned")
 	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "lamp_teal"), "ok")
 	expectEq(Store.equipped(data, CosmeticsCatalog, "lamp").id, "lamp_teal")
-	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "nope"), "unknown")
+	expectEq((Store.buyCosmetic(data, CosmeticsCatalog, "nope")), "unknown")
 end)
 
 test("VIP daily bonus pays once per day", function()
@@ -443,15 +561,32 @@ test("VIP daily bonus pays once per day", function()
 	expectEq(Store.claimVipDaily(data, 100, 25), 25)
 	expectEq(Store.claimVipDaily(data, 100, 25), 0)
 	expectEq(Store.claimVipDaily(data, 101, 25), 25)
-	expectEq(data.pearls, 50)
 end)
 
-test("monetization config: ids default to 0 and bigger packs are better value", function()
-	local previousRate = 0
-	for _, pack in MonetizationConfig.PearlPacks do
-		local rate = pack.pearls / pack.price
-		assert(rate > previousRate, `{pack.key} is not better value than the smaller pack`)
-		previousRate = rate
+test("products: every weapon and backpack has one, keys are unique, bigger packs are better value", function()
+	local previousRate, keys, sells = 0, {}, {}
+	for _, product: any in MonetizationConfig.Products do
+		assert(not keys[product.key], `{product.key} is listed twice`)
+		keys[product.key] = true
+		assert(product.price > 0, `{product.key} has no price`)
+		if product.kind == "coins" then
+			local rate = product.coins / product.price
+			assert(rate > previousRate, `{product.key} is not better value than the smaller pack`)
+			previousRate = rate
+		else
+			sells[product.item or product.slots] = product.price
+		end
+	end
+	for _, weapon in ArsenalConfig.Weapons do
+		assert(sells[weapon.id], `{weapon.id} can't be bought with Robux`)
+	end
+	local previous = 0
+	for _, tier in BackpackConfig.Tiers do
+		assert(
+			sells[tier.slots] and sells[tier.slots] > previous,
+			`{tier.slots} slots: no Robux price, or out of order`
+		)
+		previous = sells[tier.slots]
 	end
 	for _, item in CosmeticsCatalog do
 		expectEq(#item.color, 3)
@@ -484,7 +619,8 @@ test("relic set: saved keys kept, rarity tiers never overlap in value", function
 	for _ in Relics.Defs do
 		count += 1
 	end
-	expectEq(count, 61)
+	expectEq(count, 66)
+	expectEq(Relics.Defs.JellyHeart.displayName, "Luminous Jelly Soul")
 	-- Keys already in players' saves must never disappear.
 	for _, key in
 		{
@@ -777,11 +913,10 @@ test("base vault: only the owner can move anything, and nothing is duplicated", 
 	expectEq(#data.inventory, 2)
 end)
 
-test("pass cosmetics: only a confirmed pass unlocks them, never Pearls or save data", function()
+test("pass cosmetics: only a confirmed pass unlocks them, never Coins or save data", function()
 	local data = storeProfile()
-	data.pearls = 1e6
-	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "tail_mermaid"), "robux_only")
-	expectEq(data.pearls, 1e6)
+	data.coins = 1e6
+	expectEq((Store.buyCosmetic(data, CosmeticsCatalog, "tail_mermaid")), "robux_only")
 	data.cosmetics.owned.tail_mermaid = true -- tampered save
 	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "tail_mermaid"), "not_owned")
 	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "tail_mermaid", { TrailGold = true }), "not_owned")
@@ -799,7 +934,7 @@ test("every pass cosmetic has a pass, a price, and a place in the shop", functio
 	local passes = MonetizationConfig.GamePasses :: any
 	local trails = 0
 	for _, item in CosmeticsCatalog do
-		assert((item.pass == nil) ~= (item.price == nil), `{item.id} must have a pass or a Pearl price, not both`)
+		assert((item.pass == nil) ~= (item.price == nil), `{item.id} must have a pass or a Coin price, not both`)
 		if item.pass then
 			assert(passes[item.pass], `{item.id} has no pass {item.pass}`)
 			assert(table.find(MonetizationConfig.PassOrder, item.pass), `{item.pass} isn't in PassOrder`)

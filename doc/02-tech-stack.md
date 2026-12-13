@@ -109,10 +109,10 @@ deep-salvage/
 {
     version = 1,
     coins = 0,
-    pearls = 0,
     level = 1,
     xp = 0,
-    gear = { tank = 1, fins = 1, lamp = 1, bag = 1, sonar = 0, suit = 1 },
+    gear = { tank = 1, fins = 1, lamp = 1, sonar = 0, suit = 1 },
+    backpack = 10, -- item slots; permanent
     inventory = {},        -- relic instances {id, relicKey, mutation, obtainedAt}
     base = { displays = {} },
     collection = {},       -- discovered relicKeys

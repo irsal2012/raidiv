@@ -14,17 +14,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ProfileStore = require(script.Parent.Parent.Vendor.ProfileStore)
 local Types = require(ReplicatedStorage.Shared.Types)
+local BackpackConfig = require(ReplicatedStorage.Shared.Config.Backpack)
+local Migrations = require(ReplicatedStorage.Shared.Logic.Migrations)
 
 local STORE_NAME = "PlayerData"
-local CURRENT_VERSION = 1
 
 local TEMPLATE: Types.Profile = {
-	version = CURRENT_VERSION,
+	version = Migrations.Current,
 	coins = 0,
-	pearls = 0,
 	level = 1,
 	xp = 0,
-	gear = { tank = 1, fins = 1, lamp = 1, bag = 1, sonar = 0, suit = 1 },
+	gear = { tank = 1, fins = 1, lamp = 1, sonar = 0, suit = 1 },
 	inventory = {},
 	base = { displays = {} },
 	collection = {},
@@ -38,11 +38,8 @@ local TEMPLATE: Types.Profile = {
 	vipLastClaimDay = 0,
 	weapons = { owned = {}, equipped = "" },
 	powerUps = {},
+	backpack = BackpackConfig.StartSlots,
 }
-
--- MIGRATIONS[n] upgrades saved data from version n to n + 1. Add one whenever the
--- profile shape changes in a way Reconcile() can't handle (renames, restructures).
-local MIGRATIONS: { [number]: (data: any) -> () } = {}
 
 local PlayerDataService = {}
 
@@ -50,13 +47,6 @@ local services: any
 local store = ProfileStore.New(STORE_NAME, TEMPLATE)
 local profiles: { [Player]: any } = {}
 local loadedCallbacks: { (Player, Types.Profile) -> () } = {}
-
-local function migrate(data: any)
-	while data.version < CURRENT_VERSION do
-		MIGRATIONS[data.version](data)
-		data.version += 1
-	end
-end
 
 local function createLeaderstats(player: Player, coins: number)
 	local leaderstats = Instance.new("Folder")
@@ -83,7 +73,7 @@ local function onPlayerAdded(player: Player)
 
 	profile:AddUserId(player.UserId) -- GDPR: lets Roblox erasure requests find this key
 	profile:Reconcile() -- fills in fields added to TEMPLATE since this profile was saved
-	migrate(profile.Data)
+	Migrations.run(profile.Data, BackpackConfig)
 
 	profile.OnSessionEnd:Connect(function()
 		profiles[player] = nil

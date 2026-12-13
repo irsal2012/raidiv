@@ -24,7 +24,7 @@ Plunge into a flooded harbor city, grab glowing relics, and get out before your 
 HOW TO PLAY
 • Press DIVE, swim down, hold E on relics
 • Watch your oxygen, and climb the yellow ladder out to keep your loot
-• Sell at the gold counter, upgrade at the blue locker, dive deeper
+• Sell at the gold counter, gear up at the SHOP, dive deeper
 
 CONTROLS
 Space / C: swim up / down · Shift: sprint · F: lamp · G: ping · X: drop relic · H: hide UI for clips

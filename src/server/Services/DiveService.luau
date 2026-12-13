@@ -17,6 +17,8 @@ local Store = require(Shared.Logic.Store)
 local SquadConfig = require(Shared.Config.Squad)
 local SwimConfig = require(Shared.Config.Swim)
 local ArsenalConfig = require(Shared.Config.Arsenal)
+local BackpackConfig = require(Shared.Config.Backpack)
+local Backpack = require(Shared.Logic.Backpack)
 local Arsenal = require(Shared.Logic.Arsenal)
 local Loot = require(Shared.Logic.Loot)
 local WeaponArt = require(Shared.Art.WeaponArt)
@@ -39,8 +41,8 @@ export type Session = {
 	sprinting: boolean,
 	lampOn: boolean,
 	carried: { Types.RelicInstance },
-	weight: number,
-	capacity: number,
+	weight: number, -- of everything carried
+	capacity: number, -- items, from the backpack owned
 	-- Downed: waiting for a squadmate to revive. Oxygen is paused and the body is frozen.
 	downed: boolean,
 	downedUntil: number,
@@ -56,7 +58,9 @@ export type Session = {
 
 export type Cause = "oxygen" | "stinger" | "drifter" | "lurker" | "warden" | "clam"
 
-local DiveService = {}
+local DiveService = {
+	FULL_MESSAGE = "Backpack full! Drop your heaviest find, or buy a bigger one at the SHOP",
+}
 
 local services: any
 local sessions: { [Player]: Session } = {}
@@ -84,7 +88,7 @@ local function sendState(player: Player, session: Session?)
 			diving = true,
 			oxygen = session.oxygen,
 			maxOxygen = session.maxOxygen,
-			weight = session.weight,
+			items = #session.carried,
 			capacity = session.capacity,
 			lampOn = session.lampOn,
 			downed = session.downed,
@@ -94,7 +98,7 @@ local function sendState(player: Player, session: Session?)
 			diving = false,
 			oxygen = 0,
 			maxOxygen = 0,
-			weight = 0,
+			items = 0,
 			capacity = 0,
 			lampOn = false,
 			downed = false,
@@ -112,7 +116,12 @@ local function setLamp(player: Player, session: Session, on: boolean)
 	sendState(player, session)
 end
 
--- Re-reads what the player has equipped: the weapon in hand and their swim speed bonuses. Call
+-- How weighed down a diver is, 0 to 1.
+local function loadOf(session: Session): number
+	return Backpack.load(BackpackConfig, session.weight, session.capacity)
+end
+
+-- Re-reads what the player has: the weapon in hand, backpack size and swim speed bonuses. Call
 -- after anything they own or wear changes; it does nothing on the surface.
 function DiveService.refreshLoadout(player: Player)
 	local session = sessions[player]
@@ -122,6 +131,7 @@ function DiveService.refreshLoadout(player: Player)
 	end
 	session.speedMultiplier =
 		Arsenal.swimMultiplier(profile, ArsenalConfig, services.MonetizationService.tailSpeedBonus(player))
+	session.capacity = math.max(session.capacity, Backpack.capacity(profile, BackpackConfig))
 	local character = player.Character
 	if character then
 		local weapon = Arsenal.equippedWeapon(profile, ArsenalConfig)
@@ -147,7 +157,7 @@ local function startDive(player: Player)
 		lampOn = true,
 		carried = {},
 		weight = 0,
-		capacity = Gear.valueAt("bag", profile.gear.bag) or 0,
+		capacity = Backpack.capacity(profile, BackpackConfig),
 		downed = false,
 		downedUntil = 0,
 		safeUntil = os.clock() + SAFE_SECONDS,
@@ -186,19 +196,18 @@ function DiveService.getSession(player: Player): Session?
 	return sessions[player]
 end
 
--- Adds a relic to the player's bag. Returns false if it doesn't fit.
+-- Adds a relic to the player's backpack, one slot each. Returns false if it's full.
 function DiveService.addCarried(player: Player, relic: Types.RelicInstance): boolean
 	local session = sessions[player]
 	if not session or session.downed then
 		return false
 	end
-	local weight = Relics.Defs[relic.relicKey].weight
-	if session.weight + weight > session.capacity then
+	if #session.carried >= session.capacity then
 		return false
 	end
 	relic.obtainedAt = os.time()
 	table.insert(session.carried, relic)
-	session.weight += weight
+	session.weight += Relics.Defs[relic.relicKey].weight
 	session.carriedValue += Loot.sellValue(Relics, relic.relicKey, relic.mutation)
 	sendState(player, session)
 	services.EconomyService.sendInventory(player)
@@ -453,15 +462,10 @@ local function tick(dt: number)
 			continue
 		end
 
-		session.oxygen =
-			OxygenMath.step(services.CurrentsService.oxygen(), session.oxygen, dt, session.sprinting, session.weight)
-		humanoid.WalkSpeed = SwimMath.speed(
-			SwimConfig,
-			session.baseSpeed * session.speedMultiplier,
-			session.sprinting,
-			session.weight,
-			session.capacity
-		)
+		local load = loadOf(session)
+		session.oxygen = OxygenMath.step(services.CurrentsService.oxygen(), session.oxygen, dt, session.sprinting, load)
+		humanoid.WalkSpeed =
+			SwimMath.speed(SwimConfig, session.baseSpeed * session.speedMultiplier, session.sprinting, load)
 		if session.sprinting then
 			services.CreatureService.emitNoise(root.Position, SwimConfig.SprintNoiseRadius)
 		end

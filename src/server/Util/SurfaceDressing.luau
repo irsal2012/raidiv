@@ -1,9 +1,8 @@
 --!strict
 -- Art pass over the surface hub (doc/07 §1: "bright afternoon, wooden docks, warm"): a stone
 -- quay in a shallow harbor, a dive platform with a red and white flag, a market stall around the
--- sell counter, a gear shed around the locker, two shop kiosks, lamp posts and a paved path
--- out to each player base.
--- Everything the game code uses (spawn, shaft, ladder, SellCounter, GearLocker, their prompts,
+-- sell counter, the shop building, two kiosks, lamp posts and a paved path out to each player base.
+-- Everything the game code uses (spawn, shaft, ladder, SellCounter, ShopCounter, their prompts,
 -- the floating labels and base plots) keeps its position and size; this only restyles those
 -- parts and builds around them.
 
@@ -11,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local HubConfig = require(ReplicatedStorage.Shared.Config.Hub)
+local Sign = require(script.Parent.Sign)
 
 local SurfaceDressing = {}
 
@@ -38,7 +38,11 @@ local COUNTER = look(Enum.Material.WoodPlanks, 130, 90, 55)
 local COUNTER_TRIM = look(Enum.Material.Metal, 200, 170, 60) -- the "gold counter" players learn
 local AWNING_A = look(Enum.Material.Fabric, 200, 170, 60)
 local AWNING_B = look(Enum.Material.Fabric, 240, 236, 225)
-local LOCKER = look(Enum.Material.Metal, 60, 120, 200) -- the "blue locker" players learn
+local SHOP_WALL = look(Enum.Material.WoodPlanks, 46, 118, 122) -- the teal shop players learn
+local SHOP_SIGN = look(Enum.Material.SmoothPlastic, 18, 52, 60)
+local SHOP_ROOF = look(Enum.Material.Slate, 44, 60, 72)
+local GOLD_COIN = look(Enum.Material.Foil, 235, 190, 70)
+local PACK = look(Enum.Material.Fabric, 190, 110, 60)
 local FIN = look(Enum.Material.SmoothPlastic, 240, 200, 50)
 local PALM_TRUNK = look(Enum.Material.Wood, 150, 118, 82)
 local PALM_LEAF = look(Enum.Material.Grass, 74, 142, 70)
@@ -178,12 +182,8 @@ local function board(parent: Instance, x: number, width: number, height: number,
 	return face
 end
 
-local function surfaceFrame(part: BasePart, face: Enum.NormalId): Frame
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = face
-	gui.PixelsPerStud = 30
-	gui.LightInfluence = 0.2
-	gui.Parent = part
+local function surfaceFrame(part: BasePart): Frame
+	local gui = Sign.surface(part, 30)
 	local frame = Instance.new("Frame")
 	frame.BackgroundTransparency = 1
 	frame.Size = UDim2.fromScale(1, 1)
@@ -218,7 +218,7 @@ local HOW_TO_PLAY = {
 	"2  Hold E to take what you find",
 	"3  Watch your air!",
 	"4  Climb the yellow ladder to keep loot",
-	"5  Sell at the gold stall, upgrade at the blue shed",
+	"5  Sell at the gold stall, spend it at the SHOP",
 }
 
 export type Boards = { leaderboard: Part, current: Part }
@@ -226,7 +226,7 @@ export type Boards = { leaderboard: Part, current: Part }
 local function buildBoards(parent: Instance): Boards
 	local how = HubConfig.HowToPlay
 	local howBoard = board(parent, how.x, how.width, how.height, "HowToPlayBoard")
-	local frame = surfaceFrame(howBoard, Enum.NormalId.Front)
+	local frame = surfaceFrame(howBoard)
 	textLabel(
 		frame,
 		"HOW TO PLAY",
@@ -252,6 +252,136 @@ local function buildBoards(parent: Instance): Boards
 		leaderboard = board(parent, lb.x, lb.width, lb.height, "LeaderboardBoard"),
 		current = board(parent, cur.x, cur.width, cur.height, "CurrentBoard"),
 	}
+end
+
+-- The shop: a teal building open to the plaza (+Z), with a lit sign, striped awning and shelves of
+-- what it sells. `counter` is the part with the prompt; everything else is scenery around it.
+local function shopBuilding(parent: Instance, counter: BasePart)
+	local at = CFrame.new(counter.Position.X, 0, counter.Position.Z)
+	local width, wallHeight = 17, 8.4
+	local back, front = -6.5, 2.5 -- the building's depth, from the counter's center
+	local function box(x: number, y: number, z: number, size: Vector3, l: Look, solid: boolean?): Part
+		return prop(parent, at * CFrame.new(x, y, z), size, l, nil, solid)
+	end
+
+	style(counter, DARK_WOOD)
+	local cs = counter.Size
+	box(0, cs.Y + 0.15, 0, Vector3.new(cs.X + 0.4, 0.3, cs.Z + 0.4), DECK)
+	for i = -1, 1 do -- panels on the counter's front
+		box(i * 2.5, 2.1, cs.Z / 2 + 0.05, Vector3.new(2, 2.6, 0.2), SHOP_WALL)
+	end
+
+	-- Shell: floor, back and side walls, corner posts, roof.
+	box(0, 0.16, (back + front) / 2, Vector3.new(width - 0.2, 0.22, front - back - 0.2), DECK)
+	box(0, wallHeight / 2, back, Vector3.new(width, wallHeight, 0.5), SHOP_WALL, true)
+	for _, side in { -1, 1 } do
+		box(
+			side * (width / 2 - 0.25),
+			wallHeight / 2,
+			(back + front) / 2 + 0.25,
+			Vector3.new(0.5, wallHeight, front - back - 0.5),
+			SHOP_WALL,
+			true
+		)
+		box(
+			side * (width / 2 - 0.2),
+			wallHeight / 2 - 0.1,
+			front + 0.1,
+			Vector3.new(0.9, wallHeight - 0.2, 0.9),
+			DARK_WOOD,
+			true
+		)
+	end
+	box(0, wallHeight + 0.3, (back + front) / 2, Vector3.new(width + 1.4, 0.6, front - back + 1.6), SHOP_ROOF)
+
+	-- The sign stands on the roof's front edge, between two big coins.
+	local signY = wallHeight + 2.5
+	local sign = prop(
+		parent,
+		CFrame.lookAt(
+			(at * CFrame.new(0, signY, front + 0.2)).Position,
+			(at * CFrame.new(0, signY, front + 1)).Position
+		),
+		Vector3.new(11, 3.4, 0.4),
+		SHOP_SIGN
+	)
+	sign.Name = "ShopSign"
+	box(0, signY, front - 0.15, Vector3.new(11.6, 4, 0.3), BRASS)
+	Sign.line(
+		Sign.surface(sign, 40),
+		"SHOP",
+		UDim2.fromScale(0.08, 0.1),
+		UDim2.fromScale(0.84, 0.8),
+		104,
+		Color3.fromRGB(255, 226, 140),
+		Enum.Font.GothamBlack
+	)
+	for _, side in { -1, 1 } do
+		local coin = at * CFrame.new(side * 7.3, signY - 0.2, front + 0.1) * CFrame.Angles(0, math.pi / 2, 0)
+		prop(parent, coin, Vector3.new(0.4, 2.8, 2.8), GOLD_COIN, Enum.PartType.Cylinder)
+		prop(parent, coin, Vector3.new(0.52, 2, 2), BRASS, Enum.PartType.Cylinder)
+		prop(parent, coin, Vector3.new(0.6, 1.1, 0.3), GOLD_COIN)
+	end
+
+	-- Striped awning over the counter, and lanterns under it.
+	local stripes = 8
+	for i = 1, stripes do
+		local x = -width / 2 + (i - 0.5) * width / stripes
+		prop(
+			parent,
+			at * CFrame.new(x, 8, front + 1.5) * CFrame.Angles(math.rad(12), 0, 0),
+			Vector3.new(width / stripes, 0.2, 2.2),
+			if i % 2 == 1 then SHOP_WALL else AWNING_B
+		)
+	end
+	for _, side in { -1, 1 } do
+		box(side * 7, 6.9, front + 1.2, Vector3.new(0.12, 1.2, 0.12), IRON)
+		box(side * 7, 6, front + 1.2, Vector3.new(0.7, 0.9, 0.7), LAMP_GLOW)
+	end
+
+	-- Two shelves: air tanks, a helmet and sonar dish below; backpacks, fins and a tail above.
+	for _, y in { 4, 5.9 } do
+		box(0, y, back + 0.95, Vector3.new(width - 2.4, 0.2, 1.3), DARK_WOOD)
+	end
+	local shelf = back + 1
+	for i = 0, 2 do
+		column(parent, (at * CFrame.new(-6 + i * 0.9, 4.1, shelf)).Position, 0.7, 1.6, TANK)
+	end
+	prop(parent, at * CFrame.new(-2.2, 4.85, shelf), Vector3.one * 1.4, BRASS, Enum.PartType.Ball)
+	box(-2.2, 4.85, shelf + 0.6, Vector3.new(0.7, 0.6, 0.3), SPARK)
+	ring(parent, at * CFrame.new(0.6, 4.8, shelf) * CFrame.Angles(math.rad(70), 0, 0), 0.6, 0.14, STEEL)
+	prop(parent, at * CFrame.new(0.6, 4.8, shelf), Vector3.one * 0.4, SPARK, Enum.PartType.Ball)
+	for i = 0, 1 do -- lamps
+		box(3 + i * 1.3, 4.45, shelf, Vector3.new(0.6, 0.7, 0.6), IRON)
+		box(3 + i * 1.3, 4.45, shelf + 0.35, Vector3.new(0.4, 0.45, 0.2), LAMP_GLOW)
+	end
+	for i, size in { 0.9, 1.15, 1.4 } do -- backpacks, small to big
+		local x = -6.2 + (i - 1) * 1.9
+		box(x, 6 + size / 2, shelf, Vector3.new(size, size, 0.8), PACK)
+		box(x, 6 + size * 0.36, shelf + 0.5, Vector3.new(size * 0.7, size * 0.45, 0.3), DECK)
+		box(x, 6 + size * 0.86, shelf + 0.05, Vector3.new(size * 1.05, size * 0.22, 0.86), DARK_WOOD)
+	end
+	for i, x in { 0.2, 1.3 } do
+		prop(
+			parent,
+			at * CFrame.new(x, 6.85, shelf) * CFrame.Angles(0, 0, math.rad(8 * (if i == 1 then 1 else -1))),
+			Vector3.new(0.8, 1.6, 0.16),
+			FIN
+		)
+	end
+	prop(parent, at * CFrame.new(4.4, 6.6, shelf), Vector3.new(3, 0.9, 0.9), SHOP_WALL, Enum.PartType.Cylinder) -- a tail
+	for _, side in { -1, 1 } do
+		prop(
+			parent,
+			at * CFrame.new(6.1, 6.6 + side * 0.35, shelf) * CFrame.Angles(0, 0, math.rad(side * 35)),
+			Vector3.new(1.2, 0.4, 0.14),
+			SPARK
+		)
+	end
+
+	crate(parent, (at * CFrame.new(-width / 2 - 2, 0, 0)).Position, 2.6, -0.3)
+	crate(parent, (at * CFrame.new(-width / 2 - 2, 2.6, 0)).Position, 1.7, 0.4)
+	barrel(parent, (at * CFrame.new(width / 2 + 1.8, 0, -1)).Position)
 end
 
 -- A shop kiosk around a station part: back wall, posts, a two-tone canopy in the station's
@@ -312,7 +442,7 @@ export type Hub = {
 	shaftSize: number,
 	boat: BasePart,
 	counter: BasePart,
-	locker: BasePart,
+	shop: BasePart,
 	weapons: BasePart,
 	powerUps: BasePart,
 	plots: { { x: number, z: number, angle: number } }, -- base plot centers
@@ -447,49 +577,7 @@ function SurfaceDressing.dress(parent: Instance, hub: Hub): Boards
 	crate(folder, stallBase + Vector3.new(cs.X / 2 + 3.5, 2.6, -3), 1.8, 0.7)
 	barrel(folder, stallBase + Vector3.new(cs.X / 2 + 4, 0, 3))
 
-	-- Gear shed around the locker: a back wall, a sloped roof, fins, a helmet and tanks.
-	local locker = hub.locker
-	style(locker, LOCKER)
-	local ls, lc = locker.Size, locker.CFrame
-	local lockerBase = lc.Position - Vector3.yAxis * lc.Position.Y
-	local shedHeight = 5.4
-	prop(
-		folder,
-		CFrame.new(lockerBase + Vector3.new(0, shedHeight / 2, -ls.Z / 2 - 2)),
-		Vector3.new(ls.X + 4, shedHeight, 0.5),
-		DARK_WOOD,
-		nil,
-		true
-	)
-	prop(
-		folder,
-		CFrame.new(lockerBase + Vector3.new(0, shedHeight + 0.2, 0)) * CFrame.Angles(math.rad(-10), 0, 0),
-		Vector3.new(ls.X + 5, 0.4, ls.Z + 5),
-		IRON
-	)
-	for _, x in { -ls.X / 2 - 1.8, ls.X / 2 + 1.8 } do
-		prop(
-			folder,
-			CFrame.new(lockerBase + Vector3.new(x, shedHeight / 2, ls.Z / 2 + 2)),
-			Vector3.new(0.4, shedHeight, 0.4),
-			DARK_WOOD
-		)
-	end
-	local wallFront = lockerBase + Vector3.new(0, 0, -ls.Z / 2 - 1.7)
-	for i, x in { -3.2, -2.2 } do
-		prop(
-			folder,
-			CFrame.new(wallFront + Vector3.new(x, 3.8, 0)) * CFrame.Angles(0, 0, math.rad(8 * i)),
-			Vector3.new(0.9, 2.2, 0.15),
-			FIN,
-			Enum.PartType.Wedge
-		)
-	end
-	prop(folder, CFrame.new(wallFront + Vector3.new(0.5, 4.2, 0.3)), Vector3.one * 1.6, BRASS, Enum.PartType.Ball)
-	for i = 0, 1 do
-		column(folder, lockerBase + Vector3.new(3 + i * 0.9, 0, -ls.Z / 2 - 1.2), 0.75, 2.6, TANK)
-	end
-	crate(folder, lockerBase + Vector3.new(-ls.X / 2 - 4, 0, 2), 2.4, -0.3)
+	shopBuilding(folder, hub.shop)
 
 	-- Weapon kiosk: blades and a harpoon on the back wall.
 	kiosk(folder, hub.weapons, WEAPON_CANOPY, function(wall)

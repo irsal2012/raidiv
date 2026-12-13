@@ -1,5 +1,5 @@
 --!strict
--- Phase 1 HUD from plain Instances: DIVE button, oxygen bar, bag weight, toasts, coins.
+-- Phase 1 HUD from plain Instances: DIVE button, oxygen bar, backpack, toasts, coins.
 -- Moves to Fusion components in the Phase 3 UI pass.
 
 local Players = game:GetService("Players")
@@ -11,6 +11,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local OxygenConfig = require(Shared:WaitForChild("Config"):WaitForChild("Oxygen"))
 local Format = require(Shared:WaitForChild("Logic"):WaitForChild("Format"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Ui = require(script.Parent.Parent.Util.Ui)
 
 local TOAST_SECONDS = 2.5
 local OXYGEN_COLOR = Color3.fromRGB(70, 200, 255)
@@ -114,7 +115,8 @@ function HudController.start()
 		else
 			oxygenText.Text = if low and blinkOn then "LOW AIR" else `O₂ {math.floor(fraction * 100)}%`
 		end
-		bagText.Text = `Bag {state.weight} / {state.capacity}{if state.lampOn then "" else "   (lamp off)"}`
+		bagText.TextColor3 = if state.items >= state.capacity then COIN_GOLD else Color3.new(1, 1, 1)
+		bagText.Text = `Backpack {state.items} / {state.capacity}{if state.lampOn then "" else "   (lamp off)"}`
 	end)
 
 	local toastToken = 0
@@ -141,25 +143,7 @@ function HudController.start()
 	corner(coinPanel)
 	coinPanel.Parent = gui
 
-	local coin = Instance.new("Frame")
-	coin.Name = "Icon"
-	coin.AnchorPoint = Vector2.new(0, 0.5)
-	coin.Position = UDim2.new(0, 6, 0.5, 0)
-	coin.Size = UDim2.fromOffset(28, 28)
-	coin.BackgroundColor3 = COIN_GOLD
-	local round = Instance.new("UICorner")
-	round.CornerRadius = UDim.new(0.5, 0)
-	round.Parent = coin
-	local rim = Instance.new("UIStroke")
-	rim.Color = Color3.fromRGB(190, 140, 30)
-	rim.Thickness = 2
-	rim.Parent = coin
-	coin.Parent = coinPanel
-	local coinMark = label(coin, "Mark")
-	coinMark.Size = UDim2.fromScale(1, 1)
-	coinMark.Font = Enum.Font.GothamBlack
-	coinMark.TextColor3 = Color3.fromRGB(150, 100, 20)
-	coinMark.Text = "C"
+	Ui.coin(coinPanel, UDim2.fromOffset(6, 6), 28)
 
 	local coinText = label(coinPanel, "Amount")
 	coinText.Position = UDim2.new(0, 42, 0, 6)

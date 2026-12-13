@@ -159,7 +159,7 @@ local function onPrompt(player: Player, clam: Clam)
 	elseif clam.state == "open" and clam.opener == player and clam.pearl then
 		local relic = services.RelicService.create(clam.pearl)
 		if not services.DiveService.addCarried(player, relic) then
-			notifyRemote:FireClient(player, "Bag full! Drop something, quick!")
+			notifyRemote:FireClient(player, "Backpack full! Drop something, quick!")
 			return
 		end
 		setPearl(clam, nil)

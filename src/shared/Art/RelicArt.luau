@@ -590,6 +590,50 @@ local MODELS: { [string]: (Kit) -> () } = {
 		k.ball(ROSE_GLOW, 0.14, up(-0.2, 0.18, -0.05))
 		k.ball(AQUA_GEM, 0.14, up(0.18, 0.18, 0.02))
 	end,
+	SandDollar = function(k)
+		k.cyl(IVORY, 0.95, 0.12, up(0, -0.42, 0))
+		k.cyl(look(Enum.Material.SmoothPlastic, 250, 246, 232), 0.7, 0.06, up(0, -0.35, 0))
+		for i = 1, 5 do
+			k.ell(ROPE, Vector3.new(0.11, 0.05, 0.28), rot(0, i * 72, 0) * up(0, -0.32, -0.18))
+		end
+	end,
+	SunkenDoubloon = function(k)
+		k.cyl(GOLD, 0.95, 0.12, rot(72, 0, 0))
+		k.cyl(look(Enum.Material.Metal, 170, 125, 40), 0.72, 0.14, rot(72, 0, 0))
+		k.box(GOLD, Vector3.new(0.1, 0.16, 0.4), rot(72, 0, 0))
+		k.box(GOLD, Vector3.new(0.3, 0.16, 0.1), rot(72, 0, 0))
+	end,
+	DriftPearl = function(k)
+		pearl(k, look(Enum.Material.SmoothPlastic, 255, 232, 240), look(Enum.Material.Glass, 255, 225, 245, 0.7), 0.34)
+	end,
+	JeweledGoblet = function(k)
+		k.cyl(GOLD, 0.6, 0.08, up(0, -0.46, 0))
+		k.cyl(GOLD, 0.14, 0.4, up(0, -0.24, 0))
+		k.ball(ROSE_GLOW, 0.2, up(0, -0.2, 0))
+		k.ell(GOLD, Vector3.new(0.75, 0.6, 0.75), up(0, 0.12, 0))
+		k.cyl(GOLD, 0.74, 0.2, up(0, 0.32, 0))
+		for i = 1, 6 do
+			local gem = if i % 2 == 0 then AQUA_GEM else PURPLE_GEM
+			k.ball(gem, 0.14, rot(0, i * 60, 0) * up(0, 0.32, -0.36))
+		end
+	end,
+	SirenMask = function(k)
+		k.ell(GOLD, Vector3.new(0.8, 1, 0.4))
+		k.ell(look(Enum.Material.Foil, 240, 214, 130), Vector3.new(0.16, 0.36, 0.2), up(0, -0.02, -0.17))
+		for side = -1, 1, 2 do
+			k.ell(AQUA_GEM, Vector3.new(0.2, 0.1, 0.1), up(side * 0.19, 0.12, -0.17) * rot(0, 0, side * 14))
+			for i = 1, 3 do
+				k.wedge(
+					if i == 2 then AQUA_GEM else GOLD,
+					Vector3.new(0.06, 0.42 - i * 0.06, 0.2),
+					up(side * (0.34 + i * 0.07), 0.42 - i * 0.2, 0) * rot(0, 0, -side * (20 + i * 22))
+				)
+			end
+		end
+		k.ell(ROSE_GLOW, Vector3.new(0.22, 0.07, 0.1), up(0, -0.26, -0.16))
+		k.ball(PURPLE_GEM, 0.16, up(0, 0.36, -0.14))
+		k.ring(GOLD_GLOW, 0.56, 0.03, rot(90, 0, 0), 16)
+	end,
 }
 
 -- Mutations -------------------------------------------------------------------------------------
@@ -657,6 +701,23 @@ end
 
 -- Public ----------------------------------------------------------------------------------------
 
+-- A flat, shimmering ring in the rarity's colour under something lying in the world.
+function RelicArt.halo(parent: Instance, rarity: string, at: Vector3, diameter: number)
+	local ring = Instance.new("Part")
+	ring.Name = "RarityHalo"
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Material = Enum.Material.ForceField
+	ring.Color = Palette.Rarity[rarity]
+	ring.Size = Vector3.new(0.05, diameter, diameter)
+	ring.CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2)
+	ring.Parent = parent
+end
+
 -- A model of `relicKey` about `size` studs across, centered on the origin (pivot it into place).
 -- `halo` adds the rarity ring for relics lying in the world.
 function RelicArt.build(relicKey: string, mutation: string?, size: number, halo: boolean): Model
@@ -676,19 +737,7 @@ function RelicArt.build(relicKey: string, mutation: string?, size: number, halo:
 		mutate(model, mutation, size, Random.new(#relicKey))
 	end
 	if halo and def then
-		local ring = Instance.new("Part")
-		ring.Name = "RarityHalo"
-		ring.Anchored = true
-		ring.CanCollide = false
-		ring.CanQuery = false
-		ring.CanTouch = false
-		ring.CastShadow = false
-		ring.Shape = Enum.PartType.Cylinder
-		ring.Material = Enum.Material.ForceField
-		ring.Color = Palette.Rarity[def.rarity]
-		ring.Size = Vector3.new(0.05, 1.5, 1.5) * size
-		ring.CFrame = CFrame.new(0, -0.5 * size, 0) * CFrame.Angles(0, 0, math.pi / 2)
-		ring.Parent = model
+		RelicArt.halo(model, def.rarity, Vector3.new(0, -0.5 * size, 0), 1.5 * size)
 	end
 	model.WorldPivot = CFrame.identity
 	return model

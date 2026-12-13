@@ -58,7 +58,7 @@ Room kinds today are `plain`, `pillars` and `crates` (`Config/Zone.luau` weights
 | Warden | Code-drawn 10-stud anglerfish with a glowing lure | Big, slow, relentless boss |
 | Relics (61) | Code-built models (`Art/RelicArt.luau`); Rare and up sparkle, spin and bob, Epic and up stand in a column of light | Mesh versions |
 | Room modules (20+) | Grey boxes | Ruins, kelp, harbor architecture per §3 |
-| Surface hub | Code-built quay (`SurfaceDressing`): paved central plaza around the shaft with the spawn platform, sell stall, gear shed and three boards (How to Play, global leaderboard, today's current) on its north edge; 5 base plots on a circle of radius 92 around the shaft, 60° apart, with the boards holding the sixth place (north), signs facing the shaft (`Config/Hub.luau`, `Config/Base.luau`) | Modelled dock, market and base props |
+| Surface hub | Code-built quay (`SurfaceDressing`): paved central plaza around the shaft with the spawn platform, sell stall, the teal SHOP building and three boards (How to Play, global leaderboard, today's current) on its north edge; 5 base plots on a circle of radius 92 around the shaft, 60° apart, with the boards holding the sixth place (north), signs facing the shaft (`Config/Hub.luau`, `Config/Base.luau`) | Modelled dock, market and base props |
 | Audio | None | Ambience layers, breathing below 25% air, creature cues, stingers |
 | Icon + 3–5 thumbnails | Roblox defaults | Doc/05 §3: one creature or diver face, high contrast |
 
@@ -66,8 +66,10 @@ Room kinds today are `plain`, `pillars` and `crates` (`Config/Zone.luau` weights
 
 - **Mobile first.** Layouts are authored at 720 px tall and scaled by `UIScaleController` (0.7×–1.15×, down to 0.55× on an upright phone, where width is the limit). Check every screen at 360 px tall (landscape phone).
 - Touch targets at least 40 px at 1× (28 px after the minimum scale).
-- Panels no larger than about 540 × 460 at 1×, so they fit a phone after scaling.
+- Panels no larger than about 620 × 470 at 1×, so they fit a phone after scaling.
 - Roblox chat owns the top left. The SQUAD / BOOK / SHOP buttons stack at the left middle, with ITEMS beside SQUAD, then the coin counter, then the squad list; the weapon and stun boxes sit at the bottom center during a dive; the top center holds oxygen, bag and the tutorial banner; the bottom right is Roblox's touch controls and our action buttons (Attack, Stun, Up, Down, Sprint, Lamp, Ping, Drop). Keep new UI out of those zones.
 - Fonts: Gotham Black for buttons and headings, Gotham Bold for labels, Gotham for secondary text.
+- Money is always the drawn gold coin followed by a number (`Ui.amount`, `Ui.priceButton`), never an emoji or the word alone on a price. A Robux price has its own teal "Buy with Robux" button, to the right of the Coin one.
+- Lettering on parts goes through `server/Util/Sign.luau`, which sizes the text per stud so it never stretches.
 - Build windows with `client/Util/Ui.luau`: opening one closes the others, and item icons come from the real models.
 - New screens must be added to `OUR_GUIS` in `UIScaleController`, or they won't scale, and to `HIDDEN_GUIS` in `ClipModeController`.

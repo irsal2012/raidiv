@@ -12,8 +12,10 @@ for i, key in Monetization.PassOrder do
 	Monetization.GamePasses[key].id = 1000 + i
 	passId[key] = 1000 + i
 end
-for i, pack in Monetization.PearlPacks do
-	pack.id = 2000 + i
+local productId: { [string]: number } = {}
+for i, product in Monetization.Products do
+	product.id = 2000 + i
+	productId[product.key] = 2000 + i
 end
 World.overrides.Monetization = Monetization
 
@@ -63,6 +65,15 @@ local function buttons(root, text: string): { any }
 	end
 	return list
 end
+-- The shop's rows are named after what they sell.
+local function pressRow(rowName: string, buttonName: string)
+	local frame = gui.Shop:FindFirstChild(rowName, true)
+	assert(frame, `no row "{rowName}"`)
+	local button = frame:FindFirstChild(buttonName)
+	assert(button, `no {buttonName} in {rowName}`)
+	World.fire(button, "Activated")
+	World.step(0.3)
+end
 local function press(root, text: string)
 	local button = buttons(root, text)[1]
 	assert(button, `no visible button "{text}"`)
@@ -72,22 +83,36 @@ end
 
 print("\nBuying a pass")
 profile().stats.extractions = 1
-profile().pearls = 100000
+S.PlayerDataService.addCoins(alice, 100000 - profile().coins)
 World.fireRemote(alice, "ShopRequest")
 World.step(0.5)
 press(gui.Shop, "SHOP")
-check(#buttons(gui.Shop, "R$ 150") == 1, "the Mermaid Tail is offered for R$ 150")
-check(#buttons(gui.Shop, "R$ 1200") == 1, "and the Seraph Wings for R$ 1200")
-press(gui.Shop, "R$ 150")
+local names = {}
+for _, child in gui.Shop:FindFirstChild("tank", true).Parent:GetChildren() do
+	if child:IsA("Frame") then
+		names[child.LayoutOrder] = child.Name
+	end
+end
+check(
+	table.concat(names, " ", 9) == "Backpack15 Backpack25 Backpack30 MermaidTail Backpack100",
+	"the Mermaid Tail is in Power-Ups, with the 100-item backpack below it"
+)
+local function robuxText(rowName: string): string
+	return gui.Shop:FindFirstChild(rowName, true).RobuxButton.Text
+end
+check(robuxText("MermaidTail") == "Buy with Robux\nR$ 150", "it is offered for R$ 150")
+press(gui.Shop, "Style")
+check(robuxText("SeraphWings") == "Buy with Robux\nR$ 1,200", "and the Seraph Wings for R$ 1200")
+pressRow("MermaidTail", "RobuxButton")
 check(World.prompted[1] and World.prompted[1].id == passId.MermaidTail, "the button opens Roblox's own purchase prompt")
-check(profile().pearls == 100000 and profile().cosmetics.equipped.tail == nil, "and grants nothing by itself")
+check(profile().coins == 100000 and profile().cosmetics.equipped.tail == nil, "and grants nothing by itself")
 
 World.fire(marketplace, "PromptGamePassPurchaseFinished", alice, passId.MermaidTail, true)
 World.step(70)
 check(alice:GetAttribute("Cosmetic_tail") == nil, "a faked 'purchase finished' event grants nothing")
 World.fireRemote(alice, "ShopBuyCosmetic", "tail_mermaid")
 World.step(0.5)
-check(profile().pearls == 100000 and alice:GetAttribute("Cosmetic_tail") == nil, "Pearls can't buy it")
+check(profile().coins == 100000 and alice:GetAttribute("Cosmetic_tail") == nil, "Coins can't buy it")
 
 local function buy(key: string, lag: number)
 	World.fire(marketplace, "PromptGamePassPurchaseFinished", alice, passId[key], true)
@@ -191,23 +216,115 @@ check(not S.MonetizationService.owns(bob, "TrailGold"), "an unanswered check giv
 World.passChecksFail = false
 check(S.MonetizationService.owns(bob, "TrailGold"), "but isn't remembered as 'not owned'")
 
-print("\nPearl packs")
-local receipt = { PlayerId = 1, PurchaseId = "r1", ProductId = 2001 }
-local before = profile().pearls
-local function process1(): any
+-- What Roblox does when a player pays: its receipt, retried until the server confirms it.
+local GRANTED = roblox.Enum.ProductPurchaseDecision.PurchaseGranted
+local function receipt(purchaseId: string, key: string): any
 	local result
 	World.task.spawn(function()
-		result = marketplace.ProcessReceipt(receipt)
+		result = marketplace.ProcessReceipt({ PlayerId = 1, PurchaseId = purchaseId, ProductId = productId[key] })
 	end)
 	World.step(25)
 	return result
 end
+-- Presses a row's Robux button and returns the product id Roblox was asked to sell, if any.
+local function askToBuy(tab: string, rowName: string): number?
+	World.prompted = {}
+	if #buttons(gui.Shop, tab) == 0 then -- a dive closes the shop
+		press(gui.Shop, "SHOP")
+		World.step(1)
+	end
+	press(gui.Shop, tab)
+	pressRow(rowName, "RobuxButton")
+	World.step(4)
+	return World.prompted[1] and World.prompted[1].id
+end
+
+print("\nCoin packs")
+local before = profile().coins
+check(askToBuy("Extras", "Coins1000") == productId.Coins1000, "a Coin pack opens Roblox's prompt")
+check(profile().coins == before, "and adds nothing by itself")
 World.savesFail = true
-check(process1() == roblox.Enum.ProductPurchaseDecision.NotProcessedYet, "not confirmed until it is saved")
+check(receipt("r1", "Coins1000") ~= GRANTED, "not confirmed until it is saved")
 World.savesFail = false
-check(process1() == roblox.Enum.ProductPurchaseDecision.PurchaseGranted, "confirmed once saved")
-process1()
-check(profile().pearls == before + 100, "and granted once, however often Roblox retries")
+check(receipt("r1", "Coins1000") == GRANTED, "confirmed once saved")
+receipt("r1", "Coins1000")
+check(profile().coins == before + 1000, "and granted once, however often Roblox retries")
+check(alice.leaderstats.Coins.Value == profile().coins, "the Coin counter follows")
+
+print("\nWeapons with Robux")
+check(askToBuy("Weapons", "DiversKnife") == productId.Weapon_DiversKnife, "Buy with Robux opens Roblox's prompt")
+World.fire(marketplace, "PromptProductPurchaseFinished", 1, productId.Weapon_DiversKnife, true)
+World.step(5)
+check(not profile().weapons.owned.DiversKnife, "a faked 'purchase finished' event gives no knife")
+World.prompted = {}
+World.fireRemote(alice, "BuyWithRobux", "Weapon_DiversKnife")
+World.step(1)
+check(#World.prompted == 0, "no second prompt while a purchase is going through")
+before = profile().coins
+check(receipt("w1", "Weapon_DiversKnife") == GRANTED, "Roblox's receipt is confirmed")
+check(profile().weapons.owned.DiversKnife and profile().weapons.equipped == "DiversKnife", "and unlocks the knife")
+check(profile().coins == before, "without touching Coins")
+check(World.saves.Player_1.weapons.owned.DiversKnife == true, "it is saved for good")
+World.prompted = {}
+World.step(4)
+World.fireRemote(alice, "BuyWithRobux", "Weapon_DiversKnife")
+World.step(1)
+check(#World.prompted == 0, "an owned weapon is never offered again")
+World.fireRemote(alice, "BuyWeapon", "DiversKnife")
+World.step(1)
+check(profile().coins == before, "for Coins either")
+check(receipt("w2", "Weapon_DiversKnife") == GRANTED, "if Roblox charges twice anyway")
+check(profile().coins == before + 300, "the Coin price is paid back")
+for _, junk in { "nope", 42, { "x" } } do
+	World.step(4)
+	World.fireRemote(alice, "BuyWithRobux", junk)
+end
+World.step(1)
+check(#World.prompted == 0, "junk requests open nothing")
+
+print("\nBackpacks with Robux")
+check(askToBuy("Power-Ups", "Backpack100") == productId.Backpack_100, "Buy with Robux opens Roblox's prompt")
+check(profile().backpack == 10, "still ten slots before paying")
+receipt("b1", "Backpack_25")
+check(profile().backpack == 25, "the 25-item backpack arrives with the receipt")
+receipt("b2", "Backpack_100")
+check(profile().backpack == 100, "and the 100-item one")
+local top = gui.Shop:FindFirstChild("Backpack30", true)
+check(not top:FindFirstChild("CoinButton") and not top:FindFirstChild("RobuxButton"), "smaller ones are no longer sold")
+World.fireRemote(alice, "StartDive")
+World.step(1)
+check(S.DiveService.getSession(alice).capacity == 100, "a dive starts with 100 slots")
+local safeDive = S.DiveService.getSession(alice)
+safeDive.safeUntil, safeDive.oxygen = math.huge, 1e6
+for _ = 1, 105 do
+	S.DiveService.addCarried(alice, S.RelicService.create("SeaStone"))
+end
+check(#safeDive.carried == 100, "which hold 100 things and not one more")
+World.step(1)
+check(buttons(gui.Inventory, "BAG 100/100")[1] ~= nil, "shown on the bag button")
+World.travel(alice, Vector3.new(0, S.GreyboxService.ExtractAboveY + 2, 0), 16)
+World.step(1)
+check(#profile().inventory == 100, "all 100 come home")
+
+print("\nComing back later")
+World.leave(alice)
+World.step(3)
+alice = World.join(1, "Alice")
+World.step(3)
+check(profile().backpack == 100, "the backpack is permanent")
+check(profile().weapons.owned.DiversKnife == true and profile().weapons.equipped == "DiversKnife", "so is the knife")
+check(#profile().inventory == 100, "and the unsold relics")
+World.saves.Player_9 = {
+	version = 1,
+	coins = 500,
+	pearls = 30,
+	gear = { tank = 2, fins = 1, lamp = 1, bag = 4, sonar = 0, suit = 1 },
+}
+local oldTimer = World.join(9, "OldTimer")
+World.step(3)
+local old = S.PlayerDataService.get(oldTimer)
+check(old and old.coins == 800 and old.pearls == nil, "an old save's Pearls became Coins")
+check(old and old.backpack == 25 and old.gear.tank == 2, "and its bag upgrades became a backpack")
 
 print("\nMap")
 -- Two faces on the same plane, facing the same way and overlapping, flicker against each other.
