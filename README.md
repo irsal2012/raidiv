@@ -59,6 +59,7 @@ There are five bases, so set **Max Players to 5** in the experience's settings. 
 | `rojo sourcemap default.project.json -o sourcemap.json` | Sourcemap for luau-lsp in VS Code |
 | `python tools/make_guide.py` | Rebuild the player guide, `doc/Deep-Salvage-How-to-Play.pdf` (needs reportlab). Its text is written by hand in the script: update it when the game changes |
 | `python tools/make_product_icons.py` | Redraw the Robux product icons in `assets/marketing/products/` (needs pillow, numpy and a Mac, for the font) |
+| `python tools/make_pass_icons.py` | Redraw the cosmetic game pass icons, `assets/marketing/pass_*.png` (same needs) |
 | `python tools/make_sounds.py` | Regenerate the game sounds into `assets/audio/` (needs numpy, scipy, ffmpeg); upload them and paste the ids into `Config/Audio.luau` |
 
 CI (`.github/workflows/ci.yml`) runs the format check, lint, tests and a strict `luau-lsp analyze` on every push and pull request.

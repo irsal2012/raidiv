@@ -11,6 +11,8 @@
 ## 2. Revenue streams
 
 ### 2.1 Game passes (one-time)
+Icons are in `assets/marketing/`, named `pass_*.png`. Fast Boat, the VIP lounge and the aquarium wall are ideas, not built: create only the passes in `Config/Monetization.luau`, with its descriptions.
+
 | Pass | Suggested price | What it does |
 |---|---|---|
 | Deluxe Base | 199 R$ | +10 display slots, aquarium wall |
