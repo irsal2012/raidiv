@@ -22,7 +22,7 @@
 | Coral Crown / Manta Wings / Abyssal Seraph Wings | 250 / 600 / 1200 R$ | Worn accessories |
 
 ### 2.2 Developer products
-Create each one in Creator Hub (Monetization → Developer Products) and paste its ID beside the same `key` in `src/shared/Config/Monetization.luau`.
+Create each one in Creator Hub (Monetization → Developer Products) and paste its ID beside the same `key` in `src/shared/Config/Monetization.luau`. Icons are in `assets/marketing/products/`, named by `key`.
 
 | `key` | Suggested price | What it does | Coin price |
 |---|---|---|---|
