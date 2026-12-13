@@ -313,7 +313,7 @@ def thumbnail():
     img = paste(img, lambda d: d.ellipse(box(lure[0] - 0.028, lure[1] - 0.028, lure[0] + 0.028, lure[1] + 0.028), fill=(255, 245, 230)))
 
     # The diver, swimming up and left toward the light, crown held high.
-    dx, dy, angle = 0.66, 0.46, -40
+    dx, dy, angle = 0.66, 0.6, -40
     T = rotated(dx, dy, angle)
     suit = (28, 44, 52)
     rim = (120, 200, 205)
@@ -355,12 +355,12 @@ def thumbnail():
     img = bubbles(img, [(hx + 0.02, hy - 0.12, 0.018), (hx + 0.05, hy - 0.22, 0.013), (hx + 0.01, hy - 0.3, 0.01), (hx + 0.06, hy - 0.38, 0.008)])
     img = vignette(img, 0.55)
 
-    # Title, bottom left.
+    # Title, top left: Roblox can cover the bottom of a thumbnail with the player count.
     from PIL import ImageFont
 
     font = ImageFont.truetype(TITLE_FONT, int(0.16 * S), index=TITLE_FONT_INDEX)
     title = "DEEP SALVAGE"
-    tx, ty = 0.06 * S, 0.78 * S
+    tx, ty = 0.06 * S, 0.035 * S
     img = glow(img, lambda d: d.text((tx, ty), title, font=font, fill=(40, 160, 170)), 0.02, 1.0)
     img = paste(img, lambda d: d.text((tx, ty), title, font=font, fill=(245, 250, 250), stroke_width=int(0.008 * S), stroke_fill=(6, 20, 26)))
     save(img, "thumbnail_escape.png", (1920, 1080))
