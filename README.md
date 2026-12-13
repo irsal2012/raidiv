@@ -2,7 +2,7 @@
 
 A co-op underwater extraction game for Roblox (13+). Squads of 1–4 dive into a flooded, sealed-off city, grab valuable relics, and try to get back to the surface before their oxygen runs out or something down there finds them.
 
-**Status:** Grey-box game with Phase 1–3 systems in code: a seeded zone generator, 3 creatures, squads with revive and pings, saving, a collection book, player bases, daily currents, a tutorial, sonar, a shop with safe Robux handling, anti-cheat flags, and audio plumbing. Lint, format, 35 unit tests and strict type checks pass in CI. Most of it has **not yet been playtested** in Studio, and the art is still grey boxes. See [doc/06-build-plan.md](doc/06-build-plan.md).
+**Status:** Grey-box game with Phase 1–3 systems in code: a seeded zone generator, 4 creatures you can fight, weapons and power-ups, giant clams, rooms where everything on the floor can be taken, squads with revive and pings, saving, a collection book, player bases, daily currents, a tutorial, sonar, a shop with safe Robux handling, anti-cheat flags, and audio plumbing. Lint, format, 52 unit tests and strict type checks run in CI, and `tests/sim` plays the real code through in a simulated engine. Most of it has **not yet been playtested** in Studio. See [doc/06-build-plan.md](doc/06-build-plan.md).
 
 ## Quick start
 
@@ -32,6 +32,8 @@ Press **Play**. For co-op, use **Test → Clients and Servers** with 2–4 playe
 | Dive | DIVE button | DIVE button | DIVE button |
 | Swim | WASD + camera | Left stick | Thumbstick |
 | Swim up / down | Space / C or Ctrl | A / L2 | Up / Down buttons |
+| Attack (hold to keep swinging) | Left click | R2 | Attack button |
+| Stun gun (once bought) | Q | L1 | Stun button |
 | Take relic / use counter, locker, pedestal | Hold E | Hold X | Tap prompt |
 | Sprint (hold) | Shift | L3 | Sprint button |
 | Toggle lamp | F | Y | Lamp button |
@@ -41,13 +43,17 @@ Press **Play**. For co-op, use **Test → Clients and Servers** with 2–4 playe
 | **Studio only:** +5000 Coins, +500 Pearls | P | | |
 | **Studio only:** summon the Warden in your room (while diving) | K | | |
 
-Climb the yellow ladder out of the shaft to extract. Sell at the gold counter, upgrade at the blue locker, and use the SQUAD, BOOK and SHOP buttons at the top left. To replay the new-player tutorial in Studio, add a boolean attribute `ForceTutorial` to Workspace. To reproduce a zone layout, add a number attribute `ZoneSeed`.
+Climb the yellow ladder out of the shaft to extract. Pick relics to sell at the gold counter, upgrade at the blue locker, buy weapons and power-ups at the two stands beside the shaft, and use the SQUAD, ITEMS, BOOK and SHOP buttons on the left. To replay the new-player tutorial in Studio, add a boolean attribute `ForceTutorial` to Workspace. To reproduce a zone layout, add a number attribute `ZoneSeed`. To try every Robux cosmetic in Studio before its pass exists, add a boolean attribute `PreviewPasses` (ignored in the live game).
+
+There are five bases, so set **Max Players to 5** in the experience's settings. Robux items stay hidden from players until their IDs are filled in in `src/shared/Config/Monetization.luau`.
 
 ## Development
 
 | Command | What it does |
 |---|---|
 | `lune run tests/run` | Unit tests for pure game logic (loot, oxygen, swim speed, config invariants) |
+| `lune run tests/sim/run [seed]` | Plays the real server and client code in a simulated engine: the full loop, combat, respawns, and cheating attempts. The seed picks the map layout |
+| `lune run tests/sim/passes [seed]` | The same for game passes, cosmetics and receipts, plus a scan of the map for flickering faces |
 | `selene src` | Lint |
 | `stylua src tests` | Format (`--check` to verify only) |
 | `rojo sourcemap default.project.json -o sourcemap.json` | Sourcemap for luau-lsp in VS Code |
@@ -62,6 +68,7 @@ Recommended VS Code extensions: **Luau Language Server** (JohnnyMorganz.luau-lsp
 ```
 src/
 ├── shared/      → ReplicatedStorage.Shared
+│   ├── Art/       Relic and weapon models, built from parts
 │   ├── Config/    All tuning numbers and content: relics, gear, creatures, zone, currents, shop, audio ids
 │   ├── Logic/     Pure game math, no Roblox APIs, so it's unit-testable
 │   ├── Net/       RemoteEvent registry
@@ -71,8 +78,9 @@ src/
 │   ├── Util/      Rate limiter, grey-box geometry
 │   └── Vendor/    ProfileStore (official source, pinned)
 └── client/      → StarterPlayerScripts.Client
-    └── Controllers/ HUD and panels, input, audio, tutorial, UI scaling
-tests/           Lune test runner
+    ├── Controllers/ HUD and panels, input, combat, creature and cosmetic visuals, audio, tutorial
+    └── Util/      Shared window, button and icon helpers
+tests/           Lune unit tests, and sim/ (simulated play-throughs)
 doc/             Design docs and build plan
 ```
 

@@ -17,6 +17,12 @@ local HIDDEN_GUIS = {
 	Tutorial = true,
 	Sonar = true,
 	Shop = true,
+	Sell = true,
+	Inventory = true,
+	InventoryNote = true,
+	Arsenal = true,
+	Combat = true,
+	RareFind = true,
 	ContextActionGui = true, -- Roblox's action buttons (Sprint, Lamp, Ping, Drop)
 }
 

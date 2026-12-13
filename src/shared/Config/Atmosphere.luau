@@ -4,9 +4,10 @@
 -- water line. Tune by eye in Studio; keep red and amber out of the water (doc/07 §2).
 
 return table.freeze({
-	-- Camera below this height counts as underwater. Matches GreyboxService.SurfaceY (0), with a
-	-- small margin so the switch happens as the camera goes under, not as the diver's head does.
-	WaterLineY = -0.5,
+	-- Camera below this height counts as underwater. The shaft's water lies 1 stud under the
+	-- ground (Geometry.WATER_DROP), plus a small margin so the switch happens as the camera goes
+	-- under, not as the diver's head does.
+	WaterLineY = -1.3,
 	BlendSeconds = 0.6,
 
 	Surface = table.freeze({

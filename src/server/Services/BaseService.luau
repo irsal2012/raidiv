@@ -4,6 +4,10 @@
 -- Displayed relics live in profile.base.displays and are not in the inventory, so selling
 -- never touches them. Pedestal prompts carry an OwnerUserId attribute; BaseController hides
 -- other players' prompts on each client.
+--
+-- Security: the prompts being hidden is only a courtesy. Every move of a relic goes through
+-- Logic/BaseVault (unit-tested), which refuses anyone but the plot's owner, and only ever
+-- touches the owner's own profile. Nothing in a base is a world relic, so it can't be picked up.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,8 +19,10 @@ local Types = require(Shared.Types)
 local BaseConfig = require(Shared.Config.Base)
 local Monetization = require(Shared.Config.Monetization)
 local Relics = require(Shared.Config.Relics)
-local RelicArt = require(script.Parent.Parent.Util.RelicArt)
+local RelicArt = require(Shared.Art.RelicArt)
 local Remotes = require(Shared.Net.Remotes)
+local BaseVault = require(Shared.Logic.BaseVault)
+local PlotLayout = require(Shared.Logic.PlotLayout)
 local RateLimiter = require(script.Parent.Parent.Util.RateLimiter)
 
 local RARITY_COLORS = Palette.Rarity
@@ -27,6 +33,8 @@ type Plot = {
 	frame: CFrame, -- at the center, looking toward the plaza (the sign's side)
 	owner: Player?,
 	model: Model?,
+	vacantSign: Model?,
+	slots: number,
 	pedestals: { [string]: BasePart },
 }
 
@@ -35,6 +43,7 @@ local BaseService = {}
 local services: any
 local plots: { Plot } = {}
 local plotOf: { [Player]: Plot } = {}
+local waiting: { Player } = {} -- players with no plot yet, in order of arrival
 local folder: Folder
 local notifyRemote = Remotes.get("Notify")
 
@@ -111,18 +120,34 @@ local function isNear(player: Player, part: BasePart): boolean
 	return root ~= nil and (root.Position - part.Position).Magnitude <= BaseConfig.PedestalRange
 end
 
+-- Someone who isn't the owner got a request through anyway: refuse, and keep a record.
+local function refuseStranger(player: Player)
+	services.AntiCheatService.report(player, "base", "tried to use another player's base")
+	notifyRemote:FireClient(player, "That base belongs to someone else")
+end
+
 local function onPedestal(player: Player, plot: Plot, slot: string)
+	local pedestal = plot.pedestals[slot]
+	if not pedestal or not isNear(player, pedestal) then
+		return
+	end
+	local owner = plot.owner
+	if not owner or owner ~= player then
+		refuseStranger(player)
+		return
+	end
 	local profile = services.PlayerDataService.get(player)
-	if plot.owner ~= player or not profile or not isNear(player, plot.pedestals[slot]) then
+	if not profile then
 		return
 	end
 
-	local displayed = profile.base.displays[slot]
-	if displayed then
-		profile.base.displays[slot] = nil
-		table.insert(profile.inventory, displayed)
+	local result, displayed = BaseVault.take(profile, owner.UserId, player.UserId, slot, plot.slots)
+	if result == "ok" and displayed then
 		renderSlot(plot, slot, nil)
 		notifyRemote:FireClient(player, `{relicLabel(displayed)} is back in your bag of unsold relics`)
+		services.EconomyService.sendInventory(player)
+		return
+	elseif result ~= "empty" then
 		return
 	end
 
@@ -140,7 +165,66 @@ local function onPedestal(player: Player, plot: Plot, slot: string)
 	Remotes.get("OpenDisplayPicker"):FireClient(player, slot, items)
 end
 
+-- An "open plot" notice on plots nobody owns, so empty ones look intentional.
+local function showVacant(plot: Plot)
+	if plot.vacantSign then
+		return
+	end
+	local model = Instance.new("Model")
+	model.Name = "OpenPlot"
+	local sign = Instance.new("Part")
+	sign.Name = "Sign"
+	sign.Anchored = true
+	sign.Size = Vector3.new(9, 2.4, 0.4)
+	sign.CFrame = plot.frame * CFrame.new(0, 3.2, -BaseConfig.PlotSize / 2 + 1)
+	sign.Material = Enum.Material.WoodPlanks
+	sign.Color = Color3.fromRGB(96, 72, 50)
+	sign.Parent = model
+	for _, side in { -1, 1 } do
+		local post = Instance.new("Part")
+		post.Anchored = true
+		post.Size = Vector3.new(0.5, 4, 0.5)
+		post.CFrame = sign.CFrame * CFrame.new(side * 3.8, -1.1, 0.5)
+		post.Material = Enum.Material.WoodPlanks
+		post.Color = Color3.fromRGB(80, 58, 40)
+		post.Parent = model
+	end
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.PixelsPerStud = 40
+	gui.Parent = sign
+	local text = Instance.new("TextLabel")
+	text.BackgroundTransparency = 1
+	text.Size = UDim2.fromScale(1, 1)
+	text.Font = Enum.Font.GothamBold
+	text.TextScaled = true
+	text.TextColor3 = Color3.fromRGB(235, 225, 205)
+	text.Text = "Open plot"
+	text.Parent = gui
+	model.Parent = folder
+	plot.vacantSign = model
+end
+
+local function clearPlot(plot: Plot)
+	if plot.model then
+		plot.model:Destroy()
+		plot.model = nil
+	end
+	plot.pedestals = {}
+end
+
+-- Builds the owner's base on a plot already reserved for them (plot.owner is set).
 local function buildPlot(plot: Plot, owner: Player, profile: Types.Profile)
+	local slots = slotCount(owner) -- may yield once per session (game pass check)
+	if plot.owner ~= owner then
+		return -- left while we waited
+	end
+	clearPlot(plot)
+	plot.slots = slots
+	if plot.vacantSign then
+		plot.vacantSign:Destroy()
+		plot.vacantSign = nil
+	end
 	local model = Instance.new("Model")
 	model.Name = `Base_{owner.Name}`
 
@@ -185,8 +269,6 @@ local function buildPlot(plot: Plot, owner: Player, profile: Types.Profile)
 	signText.Text = `{owner.DisplayName}'s Base`
 	signText.Parent = signGui
 
-	plot.pedestals = {}
-	local slots = slotCount(owner) -- may yield once per session (game pass check)
 	for i = 1, slots do
 		local slot = tostring(i)
 		local pedestal = Instance.new("Part")
@@ -217,8 +299,6 @@ local function buildPlot(plot: Plot, owner: Player, profile: Types.Profile)
 
 	model.Parent = folder
 	plot.model = model
-	plot.owner = owner
-	plotOf[owner] = plot
 
 	for slot, relic in profile.base.displays do
 		if plot.pedestals[slot] then
@@ -238,6 +318,11 @@ function BaseService.plotCenter(player: Player): Vector3?
 	return plot and plot.center
 end
 
+-- True if every plot is taken and the player is in line for the next free one.
+function BaseService.isWaitingForPlot(player: Player): boolean
+	return table.find(waiting, player) ~= nil
+end
+
 -- Rebuilds the player's plot in place, e.g. after buying Deluxe Base.
 function BaseService.rebuild(player: Player)
 	local plot = plotOf[player]
@@ -245,45 +330,78 @@ function BaseService.rebuild(player: Player)
 	if not plot or not profile then
 		return
 	end
-	if plot.model then
-		plot.model:Destroy()
-		plot.model = nil
-	end
 	buildPlot(plot, player, profile)
 end
 
-local function onProfileLoaded(player: Player, profile: Types.Profile)
+-- Reserves the first free plot before building anything. Building can yield, and two players
+-- joining together must never be given the same plot.
+local function assignPlot(player: Player, profile: Types.Profile): boolean
+	if plotOf[player] then
+		return true
+	end
 	for _, plot in plots do
 		if not plot.owner then
+			plot.owner = player
+			plotOf[player] = plot
 			buildPlot(plot, player, profile)
-			return
+			return true
 		end
 	end
-	notifyRemote:FireClient(player, "No free base plots in this server")
+	return false
+end
+
+local function onProfileLoaded(player: Player, profile: Types.Profile)
+	if not assignPlot(player, profile) then
+		table.insert(waiting, player)
+		notifyRemote:FireClient(player, "All 5 bases are taken. You'll get the next one that opens up.")
+	end
+end
+
+local function releasePlot(player: Player)
+	local position = table.find(waiting, player)
+	if position then
+		table.remove(waiting, position)
+	end
+	local plot = plotOf[player]
+	if not plot then
+		return
+	end
+	plotOf[player] = nil
+	plot.owner = nil
+	clearPlot(plot)
+	showVacant(plot)
+
+	-- Hand it to whoever has waited longest.
+	while #waiting > 0 do
+		local nextPlayer = table.remove(waiting, 1) :: Player
+		local profile = services.PlayerDataService.get(nextPlayer)
+		if profile and nextPlayer.Parent == Players then
+			notifyRemote:FireClient(nextPlayer, "A base opened up. It's yours!")
+			assignPlot(nextPlayer, profile)
+			break
+		end
+	end
 end
 
 function BaseService.init(allServices: any)
 	services = allServices
-	-- Inner columns first, so the first players get the plots nearest the plaza.
-	for column = 0, BaseConfig.Columns - 1 do
-		for row = 0, BaseConfig.Rows - 1 do
-			for _, side in { -1, 1 } do
-				local x = side * (BaseConfig.InnerX + column * BaseConfig.PlotSpacing)
-				local z = BaseConfig.FirstZ + row * BaseConfig.PlotSpacing
-				local center = Vector3.new(x, services.GreyboxService.SurfaceY, z)
-				table.insert(plots, {
-					index = #plots + 1,
-					center = center,
-					frame = CFrame.lookAt(center, center - Vector3.new(side, 0, 0)),
-					pedestals = {},
-				})
-			end
-		end
+	for index, spot in PlotLayout.spots(BaseConfig) do
+		local center = Vector3.new(spot.x, services.GreyboxService.SurfaceY, spot.z)
+		table.insert(plots, {
+			index = index,
+			center = center,
+			frame = CFrame.lookAt(center, Vector3.new(0, center.Y, 0)),
+			slots = 0,
+			pedestals = {},
+		})
 	end
 	-- Created here, not in start(): a profile may finish loading before this service starts.
 	folder = Instance.new("Folder")
 	folder.Name = "Bases"
 	folder.Parent = Workspace
+	for _, plot in plots do
+		showVacant(plot)
+	end
 	services.PlayerDataService.onProfileLoaded(onProfileLoaded)
 end
 
@@ -295,34 +413,18 @@ function BaseService.start()
 		end
 		local plot = plotOf[player]
 		local profile = services.PlayerDataService.get(player)
-		if not plot or not profile or not plot.pedestals[slot] or profile.base.displays[slot] then
+		local pedestal = plot and plot.pedestals[slot]
+		if not plot or not plot.owner or not profile or not pedestal or not isNear(player, pedestal) then
 			return
 		end
-		if not isNear(player, plot.pedestals[slot]) then
-			return
-		end
-		for i, relic in profile.inventory do
-			if relic.id == relicId then
-				table.remove(profile.inventory, i)
-				profile.base.displays[slot] = relic
-				renderSlot(plot, slot, relic)
-				return
-			end
+		local result, relic = BaseVault.place(profile, plot.owner.UserId, player.UserId, slot, plot.slots, relicId)
+		if result == "ok" and relic then
+			renderSlot(plot, slot, relic)
+			services.EconomyService.sendInventory(player)
 		end
 	end)
 
-	Players.PlayerRemoving:Connect(function(player)
-		local plot = plotOf[player]
-		if plot then
-			plotOf[player] = nil
-			plot.owner = nil
-			if plot.model then
-				plot.model:Destroy()
-				plot.model = nil
-			end
-			plot.pedestals = {}
-		end
-	end)
+	Players.PlayerRemoving:Connect(releasePlot)
 end
 
 return BaseService

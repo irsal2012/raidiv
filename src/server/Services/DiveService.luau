@@ -16,13 +16,20 @@ local Cosmetics = require(Shared.Config.Cosmetics)
 local Store = require(Shared.Logic.Store)
 local SquadConfig = require(Shared.Config.Squad)
 local SwimConfig = require(Shared.Config.Swim)
+local ArsenalConfig = require(Shared.Config.Arsenal)
+local Arsenal = require(Shared.Logic.Arsenal)
 local Loot = require(Shared.Logic.Loot)
+local WeaponArt = require(Shared.Art.WeaponArt)
 local OxygenMath = require(Shared.Logic.OxygenMath)
 local SwimMath = require(Shared.Logic.SwimMath)
 local Remotes = require(Shared.Net.Remotes)
 local RateLimiter = require(script.Parent.Parent.Util.RateLimiter)
 
 local TICK_SECONDS = 0.2
+-- Creatures ignore a diver this long after they enter the water or are revived.
+local SAFE_SECONDS = 4
+-- A revived diver has at least this fraction of their health.
+local REVIVE_HEALTH_FRACTION = 0.5
 local LAMP_NAME = "DiveLamp"
 
 export type Session = {
@@ -38,11 +45,16 @@ export type Session = {
 	downed: boolean,
 	downedUntil: number,
 	revivePrompt: ProximityPrompt?,
+	safeUntil: number, -- creatures can't target or hurt them before this (os.clock)
+	speedMultiplier: number, -- Swim Faster power-up and mermaid tail
+	secondWindUsed: boolean,
 	-- Analytics
 	startedAt: number,
 	carriedValue: number, -- sell value picked up this dive; kept after a death drop
 	deathCause: string?,
 }
+
+export type Cause = "oxygen" | "stinger" | "drifter" | "lurker" | "warden" | "clam"
 
 local DiveService = {}
 
@@ -100,6 +112,27 @@ local function setLamp(player: Player, session: Session, on: boolean)
 	sendState(player, session)
 end
 
+-- Re-reads what the player has equipped: the weapon in hand and their swim speed bonuses. Call
+-- after anything they own or wear changes; it does nothing on the surface.
+function DiveService.refreshLoadout(player: Player)
+	local session = sessions[player]
+	local profile = services.PlayerDataService.get(player)
+	if not session or not profile then
+		return
+	end
+	session.speedMultiplier =
+		Arsenal.swimMultiplier(profile, ArsenalConfig, services.MonetizationService.tailSpeedBonus(player))
+	local character = player.Character
+	if character then
+		local weapon = Arsenal.equippedWeapon(profile, ArsenalConfig)
+		if weapon then
+			WeaponArt.attach(character, weapon.id)
+		else
+			WeaponArt.remove(character)
+		end
+	end
+end
+
 local function startDive(player: Player)
 	local profile = services.PlayerDataService.get(player)
 	if not profile or sessions[player] then
@@ -117,10 +150,14 @@ local function startDive(player: Player)
 		capacity = Gear.valueAt("bag", profile.gear.bag) or 0,
 		downed = false,
 		downedUntil = 0,
+		safeUntil = os.clock() + SAFE_SECONDS,
+		speedMultiplier = 1,
+		secondWindUsed = false,
 		startedAt = os.clock(),
 		carriedValue = 0,
 	}
 	sessions[player] = session
+	player:SetAttribute("Diving", true) -- every client draws swimming cosmetics from this
 	profile.stats.dives += 1
 	services.AnalyticsService.onboardingStep(player, "FirstDive")
 	services.TutorialService.onDiveStarted(player)
@@ -139,8 +176,10 @@ local function startDive(player: Player)
 		lamp.Enabled = true
 		lamp.Parent = head
 	end
+	DiveService.refreshLoadout(player)
 
 	sendState(player, session)
+	services.EconomyService.sendInventory(player)
 end
 
 function DiveService.getSession(player: Player): Session?
@@ -162,6 +201,7 @@ function DiveService.addCarried(player: Player, relic: Types.RelicInstance): boo
 	session.weight += weight
 	session.carriedValue += Loot.sellValue(Relics, relic.relicKey, relic.mutation)
 	sendState(player, session)
+	services.EconomyService.sendInventory(player)
 	services.AnalyticsService.onboardingStep(player, "FirstRelic")
 	return true
 end
@@ -197,6 +237,11 @@ local function revive(rescuer: Player, downedPlayer: Player)
 	clearDowned(downedPlayer, session)
 	session.deathCause = nil
 	session.oxygen = math.max(session.oxygen, session.maxOxygen * SquadConfig.ReviveOxygenFraction)
+	session.safeUntil = os.clock() + SAFE_SECONDS
+	local _, downedHumanoid = getBody(downedPlayer)
+	if downedHumanoid then
+		downedHumanoid.Health = math.max(downedHumanoid.Health, downedHumanoid.MaxHealth * REVIVE_HEALTH_FRACTION)
+	end
 	sendState(downedPlayer, session)
 	notifyRemote:FireClient(downedPlayer, `{rescuer.DisplayName} revived you!`)
 	notifyRemote:FireClient(rescuer, `You revived {downedPlayer.DisplayName}`)
@@ -239,6 +284,7 @@ function DiveService.endDive(player: Player, reason: "extracted" | "died" | "lef
 		return
 	end
 	sessions[player] = nil
+	player:SetAttribute("Diving", nil)
 	clearDowned(player, session)
 	services.AnalyticsService.diveEnded(
 		player,
@@ -280,13 +326,17 @@ function DiveService.endDive(player: Player, reason: "extracted" | "died" | "lef
 		if humanoid then
 			humanoid.WalkSpeed = SwimConfig.SurfaceWalkSpeed
 		end
+		if player.Character then
+			WeaponArt.remove(player.Character)
+		end
 		sendState(player, nil)
+		services.EconomyService.sendInventory(player)
 	end
 end
 
 -- Takes a diving player out and records why. With a diving squadmate who could revive them
 -- they go down first; otherwise they die. Use instead of setting Health directly.
-function DiveService.kill(player: Player, cause: "oxygen" | "drifter" | "lurker" | "warden")
+function DiveService.kill(player: Player, cause: Cause)
 	local session = sessions[player]
 	local root, humanoid = getBody(player)
 	if not session or session.downed or not root or not humanoid or humanoid.Health <= 0 then
@@ -298,6 +348,38 @@ function DiveService.kill(player: Player, cause: "oxygen" | "drifter" | "lurker"
 		session.deathCause = cause
 		humanoid.Health = 0
 	end
+end
+
+-- A creature or clam hurts a diver. Armor Plating applies. Returns true if it landed.
+function DiveService.damage(player: Player, amount: number, cause: Cause): boolean
+	local session = sessions[player]
+	local profile = services.PlayerDataService.get(player)
+	local root, humanoid = getBody(player)
+	if not session or not profile or not root or not humanoid then
+		return false
+	end
+	if session.downed or os.clock() < session.safeUntil or humanoid.Health <= 0 then
+		return false
+	end
+	local dealt = Arsenal.reduceDamage(profile, ArsenalConfig, amount)
+	Remotes.get("CombatEvent"):FireClient(player, { kind = "hurt", position = root.Position, amount = dealt })
+	if humanoid.Health <= dealt then
+		DiveService.kill(player, cause)
+	else
+		humanoid.Health -= dealt
+	end
+	return true
+end
+
+-- Whether a creature may go after this diver.
+function DiveService.isTargetable(player: Player): boolean
+	local session = sessions[player]
+	local root = getBody(player)
+	return session ~= nil
+		and root ~= nil
+		and not session.downed
+		and os.clock() >= session.safeUntil
+		and not services.TutorialService.isSheltered(player, root.Position)
 end
 
 -- Drops the heaviest carried relic at the diver's position. Dropping makes noise.
@@ -319,6 +401,7 @@ function DiveService.dropHeaviest(player: Player)
 	services.RelicService.dropAt(root.Position, { relic })
 	services.CreatureService.emitNoise(root.Position, def.noise)
 	sendState(player, session)
+	services.EconomyService.sendInventory(player)
 end
 
 -- Carried relics go back into the world at the player's position for squadmates to recover.
@@ -359,19 +442,39 @@ local function tick(dt: number)
 		end
 
 		if root.Position.Y > greybox.ExtractAboveY then
-			DiveService.endDive(player, "extracted")
+			if greybox.nearExit(root.Position) then
+				DiveService.endDive(player, "extracted")
+			else
+				-- The only ways up are the shafts. Anyone surfacing elsewhere went through a wall.
+				services.AntiCheatService.report(player, "teleport", "surfaced away from a shaft")
+				services.AntiCheatService.expectTeleport(player);
+				(player.Character :: Model):PivotTo(CFrame.new(greybox.DiveEntry))
+			end
 			continue
 		end
 
 		session.oxygen =
 			OxygenMath.step(services.CurrentsService.oxygen(), session.oxygen, dt, session.sprinting, session.weight)
-		humanoid.WalkSpeed =
-			SwimMath.speed(SwimConfig, session.baseSpeed, session.sprinting, session.weight, session.capacity)
+		humanoid.WalkSpeed = SwimMath.speed(
+			SwimConfig,
+			session.baseSpeed * session.speedMultiplier,
+			session.sprinting,
+			session.weight,
+			session.capacity
+		)
 		if session.sprinting then
 			services.CreatureService.emitNoise(root.Position, SwimConfig.SprintNoiseRadius)
 		end
 		if session.oxygen <= 0 then
-			DiveService.kill(player, "oxygen")
+			local profile = services.PlayerDataService.get(player)
+			local refill = profile and Arsenal.value(profile, ArsenalConfig, "SecondWind")
+			if refill and not session.secondWindUsed then
+				session.secondWindUsed = true
+				session.oxygen = session.maxOxygen * refill / 100
+				notifyRemote:FireClient(player, `Second Wind! Your tank is back to {refill}%`)
+			else
+				DiveService.kill(player, "oxygen")
+			end
 		end
 		sendState(player, session)
 	end
@@ -411,10 +514,9 @@ function DiveService.start()
 		end
 		local root, humanoid = getBody(player)
 		if root and humanoid and humanoid.Health > 0 and root.Position.Y > greybox.DiveStartY then
-			local entry = services.TutorialService.diveEntryFor(player) or greybox.DiveEntry
 			local character = player.Character :: Model
 			services.AntiCheatService.expectTeleport(player)
-			character:PivotTo(CFrame.new(entry))
+			character:PivotTo(CFrame.new(greybox.DiveEntry))
 		end
 	end)
 

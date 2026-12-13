@@ -29,6 +29,13 @@ local HubConfig = require("../src/shared/Config/Hub")
 local MonetizationConfig = require("../src/shared/Config/Monetization")
 local Movement = require("../src/shared/Logic/Movement")
 local AntiCheatConfig = require("../src/shared/Config/AntiCheat")
+local ArsenalConfig = require("../src/shared/Config/Arsenal")
+local Clams = require("../src/shared/Config/Clams")
+local Arsenal = require("../src/shared/Logic/Arsenal")
+local BaseVault = require("../src/shared/Logic/BaseVault")
+local Combat = require("../src/shared/Logic/Combat")
+local PlotLayout = require("../src/shared/Logic/PlotLayout")
+local Sale = require("../src/shared/Logic/Sale")
 
 local passed, failed = 0, 0
 
@@ -72,9 +79,13 @@ local function fixed(...: number): () -> number
 	end
 end
 
+test("room keys treat -0 as 0", function()
+	assert(ZoneLayout.key(math.round(-0.2), math.round(-0.4)) == "0,0")
+end)
+
 test("weightedPick hits first and last buckets at the extremes", function()
 	expectEq(Loot.weightedPick(Relics.RarityOrder, Relics.RaritySpawnWeights, fixed(0)), "Common")
-	expectEq(Loot.weightedPick(Relics.RarityOrder, Relics.RaritySpawnWeights, fixed(0.9999)), "Legendary")
+	expectEq(Loot.weightedPick(Relics.RarityOrder, Relics.RaritySpawnWeights, fixed(0.99999)), "Mythic")
 end)
 
 test("rarity distribution roughly matches spawn weights", function()
@@ -150,12 +161,14 @@ test("swim speed drops with load and rises with sprint", function()
 	expectNear(SwimMath.speed(Swim, 16, false, 50, 10), 16 * Swim.FullBagSpeedFactor)
 end)
 
-test("an unloaded starter diver escapes the Drifter only by sprinting", function()
+test("a starter diver can swim away from every jellyfish, but a full bag can't", function()
 	local baseSpeed = Gear.valueAt("fins", 1) :: number
 	local capacity = Gear.valueAt("bag", 1) :: number
-	local chase = Creatures.Drifter.chaseSpeed
-	assert(SwimMath.speed(Swim, baseSpeed, false, 0, capacity) < chase, "swimming should not outrun the chase")
-	assert(SwimMath.speed(Swim, baseSpeed, true, 0, capacity) > chase, "sprinting should outrun the chase")
+	for _, kind in { "Stinger", "Drifter" } do
+		local chase = (Creatures :: any)[kind].chaseSpeed
+		assert(SwimMath.speed(Swim, baseSpeed, false, 0, capacity) > chase, `{kind} outruns an unloaded swimmer`)
+		assert(SwimMath.speed(Swim, baseSpeed, false, capacity, capacity) < chase, `{kind} can't catch a full bag`)
+	end
 end)
 
 test("the Warden catches a full-bag diver but not an unloaded one", function()
@@ -466,12 +479,12 @@ test("movement judge allows legit swims, flags speed hacks and teleports", funct
 	expectEq(judge(200, 0.5, fastest), "flagrant")
 end)
 
-test("relic set: 30 relics, saved keys kept, rarity tiers never overlap in value", function()
+test("relic set: saved keys kept, rarity tiers never overlap in value", function()
 	local count = 0
 	for _ in Relics.Defs do
 		count += 1
 	end
-	expectEq(count, 30)
+	expectEq(count, 61)
 	-- Keys already in players' saves must never disappear.
 	for _, key in
 		{
@@ -482,6 +495,7 @@ test("relic set: 30 relics, saved keys kept, rarity tiers never overlap in value
 			"SilverChalice",
 			"CaptainsSextant",
 			"DrownedCrown",
+			"HarborHeart",
 		}
 	do
 		assert(Relics.Defs[key] ~= nil, `saved relic key {key} was removed`)
@@ -535,13 +549,269 @@ test("Format.thousands and Format.coins", function()
 	expectEq(Format.coins(1250000), "1.3M")
 end)
 
-test("base plots fit 16 players, clear of the plaza and of each other", function()
-	expectEq(2 * BaseConfig.Columns * BaseConfig.Rows, 16)
-	assert(BaseConfig.InnerX - BaseConfig.PlotSize / 2 > HubConfig.PlazaHalfX, "plots overlap the plaza")
-	assert(BaseConfig.PlotSpacing > BaseConfig.PlotSize, "neighbouring plots overlap")
-	local northEdge = BaseConfig.FirstZ + (BaseConfig.Rows - 1) * BaseConfig.PlotSpacing + BaseConfig.PlotSize / 2
-	local southEdge = BaseConfig.FirstZ - BaseConfig.PlotSize / 2
-	assert(northEdge < 200 and southEdge > -200, "plots run off the quay")
+test("base plots: 5 at equal distance and spacing, symmetric, none behind the boards", function()
+	local spots = PlotLayout.spots(BaseConfig)
+	expectEq(#spots, 5)
+	local half = BaseConfig.PlotSize / 2
+	local function near(a: number, b: number): boolean
+		return math.abs(a - b) < 1e-6
+	end
+	for i, spot in spots do
+		assert(near(math.sqrt(spot.x ^ 2 + spot.z ^ 2), BaseConfig.Radius), `plot {i} is at a different distance`)
+		-- Mirror image across the north-south line.
+		local mirrored = false
+		for _, other in spots do
+			if near(other.x, -spot.x) and near(other.z, spot.z) then
+				mirrored = true
+			end
+		end
+		assert(mirrored, `plot {i} has no mirror image`)
+		-- The boards span this much of the north edge. A plot's corner reaches half * sqrt(2).
+		local boardsHalf = HubConfig.HowToPlay.x + HubConfig.HowToPlay.width / 2
+		assert(
+			math.abs(spot.x) - half * 1.42 > boardsHalf or spot.z + half * 1.42 < HubConfig.BoardZ,
+			`plot {i} is behind the boards`
+		)
+		assert(BaseConfig.Radius - half > HubConfig.PlazaHalfX * 1.42, "plots reach the plaza")
+		for j, other in spots do
+			if i ~= j then
+				local gap = math.sqrt((spot.x - other.x) ^ 2 + (spot.z - other.z) ^ 2)
+				assert(gap > BaseConfig.PlotSize * 1.42, `plots {i} and {j} overlap`)
+			end
+		end
+	end
+	-- Neighbours are all the same distance apart.
+	for i = 2, #spots do
+		local a, b = spots[i - 1], spots[i]
+		assert(near(math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2), BaseConfig.Radius), "uneven spacing")
+	end
+end)
+
+local function bag(...: string): { any }
+	local relics = {}
+	for i, key in { ... } do
+		table.insert(relics, { id = `id{i}`, relicKey = key })
+	end
+	return relics
+end
+
+local function priceOf(relic: any): number
+	return Loot.sellValue(Relics, relic.relicKey, relic.mutation)
+end
+
+test("selling removes exactly the chosen relics and pays exactly their prices", function()
+	local inventory = bag("RustyCompass", "BlackPearl", "BrassBell", "RustyCompass")
+	local selected = Sale.validate(inventory, { "id3", "id1" })
+	assert(selected, "valid selection refused")
+	local sold, total = Sale.commit(inventory, selected, priceOf)
+	expectEq(#sold, 2)
+	expectEq(total, Relics.Defs.RustyCompass.value + Relics.Defs.BrassBell.value)
+	expectEq(#inventory, 2)
+	expectEq(inventory[1].id, "id2") -- the pearl stays
+	expectEq(inventory[2].id, "id4") -- and so does the other compass
+	-- Replaying the same request finds nothing to sell.
+	local again, why = Sale.validate(inventory, { "id3", "id1" })
+	expectEq(again, nil)
+	expectEq(why, "not_owned")
+end)
+
+test("selling refuses anything a tampered client could send, and touches nothing", function()
+	local inventory = bag("BlackPearl", "BrassBell")
+	local function refuses(ids: any, reason: string)
+		local selected, why = Sale.validate(inventory, ids)
+		expectEq(selected, nil)
+		expectEq(why, reason)
+	end
+	refuses(nil, "bad_request")
+	refuses("id1", "bad_request")
+	refuses({}, "empty")
+	refuses({ id1 = true }, "empty")
+	refuses({ 1 }, "bad_request")
+	refuses({ { id = "id1" } }, "bad_request")
+	refuses({ "id1", "id1" }, "duplicate")
+	refuses({ "id1", "someone-elses" }, "not_owned")
+	refuses({ "id1", "id2", "id3" }, "not_owned")
+	expectEq(#inventory, 2)
+end)
+
+test("a relic id duplicated in a corrupt save pays once", function()
+	local inventory = { { id = "a", relicKey = "BlackPearl" }, { id = "a", relicKey = "BlackPearl" } }
+	local selected = Sale.validate(inventory, { "a" })
+	assert(selected, "refused")
+	local _, total = Sale.commit(inventory, selected, priceOf)
+	expectEq(total, Relics.Defs.BlackPearl.value)
+	expectEq(#inventory, 1)
+end)
+
+test("shown prices add up to the payout under a market bonus", function()
+	local shown = Sale.unitPrice(15, 1.25) + Sale.unitPrice(45, 1.25)
+	expectEq(shown, 18 + 56)
+	expectEq(Sale.unitPrice(100, 1.25), 125)
+end)
+
+test("rooms never spawn pearls or trophies; those and rarer relics are worth far more", function()
+	local rng = seeded(11)
+	for _ = 1, 20000 do
+		local key = Loot.rollRelic(Relics, rng)
+		assert(key, "no relic")
+		assert((Relics.Defs[key].source or "zone") == "zone", `{key} spawned in a room`)
+	end
+	-- Every pearl and trophy beats every ordinary relic below Epic.
+	local bestOrdinary = 0
+	for _, def in Relics.Defs do
+		if not def.source and (def.rarity == "Common" or def.rarity == "Uncommon" or def.rarity == "Rare") then
+			bestOrdinary = math.max(bestOrdinary, def.value)
+		end
+	end
+	for key, def in Relics.Defs do
+		if def.source == "clam" or def.source == "monster" then
+			assert(def.value > bestOrdinary, `{key} is worth less than an ordinary relic`)
+		end
+	end
+	for i = 2, #Relics.RarityOrder do
+		local rarer, commoner = Relics.RarityOrder[i], Relics.RarityOrder[i - 1]
+		assert(Relics.RaritySpawnWeights[rarer] < Relics.RaritySpawnWeights[commoner], `{rarer} isn't rarer`)
+	end
+end)
+
+test("every monster drops its own trophy and returns after a minute; clams hold only pearls", function()
+	expectEq(Creatures.RespawnSeconds, 60)
+	expectEq(Creatures.Drifter.stunSeconds, 10)
+	expectEq(Creatures.Stinger.stunSeconds, 10)
+	local seen = {}
+	for _, kind in { "Stinger", "Drifter", "Lurker", "Warden" } do
+		local config = (Creatures :: any)[kind]
+		expectEq(Relics.Defs[config.dropRelic].source, "monster")
+		assert(not seen[config.dropRelic], "two monsters share a trophy")
+		seen[config.dropRelic] = true
+	end
+	for _, key in Clams.Order do
+		expectEq(Relics.Defs[key].source, "clam")
+		assert(Clams.Weights[key] > 0, `{key} never appears`)
+	end
+end)
+
+local function fighterProfile(coins: number): any
+	return { coins = coins, weapons = { owned = {}, equipped = "" }, powerUps = {} }
+end
+
+test("weapons: buy, refuse when broke, owned or unknown, equip only what's owned", function()
+	local data = fighterProfile(1000)
+	expectEq(Arsenal.equippedWeapon(data, ArsenalConfig), nil)
+	expectEq(Arsenal.equipWeapon(data, ArsenalConfig, "DiversKnife"), "not_owned")
+	for _, weapon in ArsenalConfig.Weapons do
+		assert(weapon.price > 0, `{weapon.id} is free: weapons have to be earned`)
+	end
+	local result, cost = Arsenal.buyWeapon(data, ArsenalConfig, "Cutlass")
+	expectEq(result, "ok")
+	expectEq(cost, 900)
+	expectEq((Arsenal.equippedWeapon(data, ArsenalConfig) :: any).id, "Cutlass")
+	expectEq((Arsenal.buyWeapon(data, ArsenalConfig, "Cutlass")), "owned")
+	expectEq((Arsenal.buyWeapon(data, ArsenalConfig, "AbyssalGreatsword")), "not_enough_coins")
+	expectEq((Arsenal.buyWeapon(data, ArsenalConfig, "Excalibur")), "unknown")
+	expectEq(Arsenal.equipWeapon(data, ArsenalConfig, "AbyssalGreatsword"), "not_owned")
+	expectEq(Arsenal.equipWeapon(data, ArsenalConfig, "Cutlass"), "ok")
+	-- A save holding a weapon that was never bought (or the old free knife) means unarmed.
+	data.weapons.equipped = "AbyssalGreatsword"
+	expectEq(Arsenal.equippedWeapon(data, ArsenalConfig), nil)
+end)
+
+test("power-ups: levels, costs and effects", function()
+	local data = fighterProfile(1e9)
+	expectEq(Arsenal.value(data, ArsenalConfig, "StunGun"), nil)
+	for _, powerUp in ArsenalConfig.PowerUps do
+		expectEq(#powerUp.costs, #powerUp.values)
+		for level = 1, #powerUp.costs do
+			local result, cost = Arsenal.buyPowerUp(data, ArsenalConfig, powerUp.id)
+			expectEq(result, "ok")
+			expectEq(cost, powerUp.costs[level])
+		end
+		expectEq((Arsenal.buyPowerUp(data, ArsenalConfig, powerUp.id)), "max_level")
+	end
+	expectEq((Arsenal.buyPowerUp(fighterProfile(0), ArsenalConfig, "StunGun")), "not_enough_coins")
+	expectEq((Arsenal.buyPowerUp(data, ArsenalConfig, "Jetpack")), "unknown")
+	expectNear(Arsenal.swimMultiplier(data, ArsenalConfig, 0.1), 1.25)
+	expectNear(Arsenal.swimMultiplier(fighterProfile(0), ArsenalConfig, 0), 1)
+	expectNear(Arsenal.reduceDamage(data, ArsenalConfig, 100), 55)
+	-- The stun always recharges slower than it lasts: no permanent freeze.
+	for _, recharge in (Arsenal.powerUp(ArsenalConfig, "StunGun") :: any).values do
+		assert(recharge > Creatures.Drifter.stunSeconds, "stun gun can freeze a Drifter forever")
+	end
+end)
+
+test("combat: reach, cooldown, one kill per creature, trophy to the top fighter", function()
+	assert(Combat.inReach(5, 0.9, 10, 0.5, 2), "in front and near")
+	assert(not Combat.inReach(5, 0.1, 10, 0.5, 2), "behind the swing")
+	assert(not Combat.inReach(11, 1, 10, 0.5, 2), "too far")
+	assert(Combat.inReach(1, -1, 10, 0.5, 2), "touching")
+	assert(Combat.ready(nil, 0, 1, 0), "first swing")
+	assert(not Combat.ready(10, 10.5, 1, 0.1), "still on cooldown")
+	assert(Combat.ready(10, 10.95, 1, 0.1), "slack covers latency")
+	local health, killed = Combat.hit(30, 20)
+	expectEq(health, 10)
+	expectEq(killed, false)
+	health, killed = Combat.hit(health, 20)
+	expectEq(health, 0)
+	expectEq(killed, true)
+	expectEq(select(2, Combat.hit(health, 20)), false)
+	expectEq(Combat.topContributor({ [7] = 40, [3] = 90, [5] = 90 }), 3)
+	expectEq(Combat.topContributor({}), nil)
+end)
+
+test("base vault: only the owner can move anything, and nothing is duplicated", function()
+	local data = { inventory = bag("BlackPearl", "BrassBell"), base = { displays = {} } }
+	local owner, thief = 1, 2
+	expectEq((BaseVault.place(data, owner, thief, "1", 10, "id1")), "not_owner")
+	expectEq((BaseVault.place(data, nil, owner, "1", 10, "id1")), "not_owner")
+	expectEq((BaseVault.place(data, owner, owner, "1", 10, "id1")), "ok")
+	expectEq(#data.inventory, 1)
+	expectEq((BaseVault.take(data, owner, thief, "1", 10)), "not_owner")
+	expectEq(data.base.displays["1"].id, "id1")
+	expectEq((BaseVault.place(data, owner, owner, "1", 10, "id2")), "occupied")
+	expectEq((BaseVault.place(data, owner, owner, "2", 10, "id1")), "not_in_inventory") -- already on show
+	for _, slot in { "0", "11", "1.5", "-1", "01", "x", "nan" } do
+		expectEq((BaseVault.place(data, owner, owner, slot, 10, "id2")), "no_slot")
+	end
+	expectEq((BaseVault.take(data, owner, owner, "1", 10)), "ok")
+	expectEq((BaseVault.take(data, owner, owner, "1", 10)), "empty")
+	expectEq(#data.inventory, 2)
+end)
+
+test("pass cosmetics: only a confirmed pass unlocks them, never Pearls or save data", function()
+	local data = storeProfile()
+	data.pearls = 1e6
+	expectEq(Store.buyCosmetic(data, CosmeticsCatalog, "tail_mermaid"), "robux_only")
+	expectEq(data.pearls, 1e6)
+	data.cosmetics.owned.tail_mermaid = true -- tampered save
+	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "tail_mermaid"), "not_owned")
+	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "tail_mermaid", { TrailGold = true }), "not_owned")
+	data.cosmetics.equipped.tail = "tail_mermaid"
+	expectEq(Store.equipped(data, CosmeticsCatalog, "tail", {}), nil)
+	expectEq(Store.equipCosmetic(data, CosmeticsCatalog, "tail_mermaid", { MermaidTail = true }), "ok")
+	expectEq(Store.equipped(data, CosmeticsCatalog, "tail", { MermaidTail = true }).id, "tail_mermaid")
+	expectEq(Store.unequipCosmetic(data, "tail"), true)
+	expectEq(Store.unequipCosmetic(data, "tail"), false)
+	expectEq(Store.equipped(data, CosmeticsCatalog, "tail", { MermaidTail = true }), nil)
+end)
+
+test("every pass cosmetic has a pass, a price, and a place in the shop", function()
+	expectEq(MonetizationConfig.GamePasses.MermaidTail.price, 150)
+	local passes = MonetizationConfig.GamePasses :: any
+	local trails = 0
+	for _, item in CosmeticsCatalog do
+		assert((item.pass == nil) ~= (item.price == nil), `{item.id} must have a pass or a Pearl price, not both`)
+		if item.pass then
+			assert(passes[item.pass], `{item.id} has no pass {item.pass}`)
+			assert(table.find(MonetizationConfig.PassOrder, item.pass), `{item.pass} isn't in PassOrder`)
+		end
+		if item.slot == "trail" then
+			trails += 1
+		end
+	end
+	assert(trails >= 4, "not enough trails")
+	for _, key in MonetizationConfig.PassOrder do
+		assert(passes[key] and passes[key].price > 0, `{key} is in PassOrder but not a pass`)
+	end
 end)
 
 print(`{passed} passed, {failed} failed`)

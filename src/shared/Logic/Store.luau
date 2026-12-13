@@ -3,7 +3,10 @@
 -- requires, so it runs under Lune tests. All functions mutate the profile data they're given.
 
 export type ReceiptOutcome = "granted" | "duplicate" | "unknown_product"
-export type CosmeticOutcome = "ok" | "owned" | "not_owned" | "unknown" | "not_enough_pearls"
+export type CosmeticOutcome = "ok" | "owned" | "not_owned" | "unknown" | "not_enough_pearls" | "robux_only"
+
+-- Game passes the player owns, as confirmed by Roblox on the server.
+export type Passes = { [string]: boolean }
 
 local Store = {}
 
@@ -32,7 +35,11 @@ function Store.findCosmetic(catalog: { any }, id: string): any?
 	return nil
 end
 
-function Store.ownsCosmetic(data: any, item: any): boolean
+-- Pass cosmetics are owned only through the pass, whatever the save data says.
+function Store.ownsCosmetic(data: any, item: any, passes: Passes?): boolean
+	if item.pass then
+		return passes ~= nil and passes[item.pass] == true
+	end
 	return item.price == 0 or data.cosmetics.owned[item.id] == true
 end
 
@@ -40,6 +47,9 @@ function Store.buyCosmetic(data: any, catalog: { any }, id: string): CosmeticOut
 	local item = Store.findCosmetic(catalog, id)
 	if not item then
 		return "unknown"
+	end
+	if item.pass or not item.price then
+		return "robux_only" -- never for sale in an earned currency
 	end
 	if Store.ownsCosmetic(data, item) then
 		return "owned"
@@ -52,22 +62,31 @@ function Store.buyCosmetic(data: any, catalog: { any }, id: string): CosmeticOut
 	return "ok"
 end
 
-function Store.equipCosmetic(data: any, catalog: { any }, id: string): CosmeticOutcome
+function Store.equipCosmetic(data: any, catalog: { any }, id: string, passes: Passes?): CosmeticOutcome
 	local item = Store.findCosmetic(catalog, id)
 	if not item then
 		return "unknown"
 	end
-	if not Store.ownsCosmetic(data, item) then
+	if not Store.ownsCosmetic(data, item, passes) then
 		return "not_owned"
 	end
 	data.cosmetics.equipped[item.slot] = item.id
 	return "ok"
 end
 
--- The equipped item for a slot, falling back to the free default for that slot.
-function Store.equipped(data: any, catalog: { any }, slot: string): any?
+-- Takes off whatever is in `slot`. Returns false if nothing was.
+function Store.unequipCosmetic(data: any, slot: string): boolean
+	if data.cosmetics.equipped[slot] == nil then
+		return false
+	end
+	data.cosmetics.equipped[slot] = nil
+	return true
+end
+
+-- The equipped item for a slot, falling back to the free default for that slot (if any).
+function Store.equipped(data: any, catalog: { any }, slot: string, passes: Passes?): any?
 	local item = Store.findCosmetic(catalog, data.cosmetics.equipped[slot] or "")
-	if item and item.slot == slot and Store.ownsCosmetic(data, item) then
+	if item and item.slot == slot and Store.ownsCosmetic(data, item, passes) then
 		return item
 	end
 	for _, candidate in catalog do

@@ -31,14 +31,15 @@ function Loot.rollMutation(relicsConfig: any, rng: Rng): string?
 	return order[math.floor(rng() * #order) + 1]
 end
 
--- Picks a rarity, then a relic of that rarity, then maybe a mutation.
+-- Picks a rarity, then a room relic of that rarity, then maybe a mutation. Clam pearls and
+-- monster trophies have their own sources and never come up here.
 -- Returns nil if no relic of the rolled rarity exists.
 function Loot.rollRelic(relicsConfig: any, rng: Rng): (string?, string?)
 	local rarity = Loot.weightedPick(relicsConfig.RarityOrder, relicsConfig.RaritySpawnWeights, rng)
 
 	local candidates = {}
 	for key, def in relicsConfig.Defs do
-		if def.rarity == rarity then
+		if def.rarity == rarity and (def.source or "zone") == "zone" then
 			table.insert(candidates, key)
 		end
 	end

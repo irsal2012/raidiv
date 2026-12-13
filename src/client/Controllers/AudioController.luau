@@ -15,7 +15,7 @@ local AudioIds = require(Config:WaitForChild("Audio"))
 local OxygenConfig = require(Config:WaitForChild("Oxygen"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
-local CREATURES = { Drifter = true, Lurker = true, Warden = true }
+local CREATURES = { Stinger = true, Drifter = true, Lurker = true, Warden = true }
 
 local AudioController = {}
 
@@ -110,8 +110,20 @@ function AudioController.start()
 		lastWeight = if state.diving then state.weight else 0
 	end)
 
-	Remotes.get("TutorialScare").OnClientEvent:Connect(function()
-		playOnce("Stinger", nil, 1)
+	-- Big moments: a rare find, or a monster going down.
+	Remotes.get("RareFind").OnClientEvent:Connect(function(_: string, _: string, _: string?, mine: boolean)
+		if mine then
+			playOnce("Extract", nil, 1)
+		end
+	end)
+	Remotes.get("CombatEvent").OnClientEvent:Connect(function(event: Types.CombatEvent)
+		if event.kind == "kill" then
+			playOnce("Extract", nil, 0.7)
+		elseif event.kind == "stun" then
+			playOnce("Sonar", nil, 0.8)
+		elseif event.kind == "hit" then
+			playOnce("Pickup", nil, 0.35)
+		end
 	end)
 	Remotes.get("SonarPing").OnClientEvent:Connect(function()
 		playOnce("Sonar", nil, 0.6)

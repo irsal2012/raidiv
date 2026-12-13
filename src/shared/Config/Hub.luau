@@ -1,7 +1,7 @@
 --!strict
 -- Surface hub layout around the dive shaft at the origin (doc/07 §1). The plaza is a paved
--- square holding the spawn platform, sell stall and gear shed; the boards stand along its
--- north edge facing the spawn (south). Base plots flank it (Config/Base.luau).
+-- square holding the spawn platform and the four stations; the boards stand along its north
+-- edge facing the spawn (south). Base plots ring it (Config/Base.luau).
 
 return table.freeze({
 	PlazaHalfX = 36,

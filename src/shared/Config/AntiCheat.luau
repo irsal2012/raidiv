@@ -7,5 +7,5 @@ return table.freeze({
 	SlackStuds = 6,
 	FlagrantFactor = 3, -- beyond allowed x this: pull the player back to their last good spot
 	TeleportGraceSeconds = 2, -- after a server teleport or respawn, skip checks this long
-	CoinsPerMinuteAlert = 20000, -- a legit big haul sells for a few thousand
+	CoinsPerMinuteAlert = 60000, -- log only; a single Cursed Mythic sells for 40,000
 })

@@ -1,9 +1,12 @@
 --!strict
--- Relic definitions, rarity tiers and mutations. The 30 Harbor relics for launch (doc/01 §5).
+-- Relic definitions, rarity tiers and mutations: the 30 Harbor relics for launch (doc/01 §5),
+-- plus rare treasures, clam pearls, monster trophies and the things lying about on the floor.
 -- Keys are saved in player data (inventory, collection, base displays): never rename or remove
 -- one, only add. `shape` is the grey-box placeholder until real models exist (doc/07 §4).
 
-export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic"
+-- Where a relic comes from. "zone" relics lie in the rooms; the others never spawn there.
+export type Source = "zone" | "clam" | "monster" | "floor"
 export type Mutation = "Glowing" | "Barnacled" | "Gilded" | "Cursed"
 
 export type RelicDef = {
@@ -13,6 +16,7 @@ export type RelicDef = {
 	weight: number, -- counts against bag capacity, slows swimming
 	noise: number, -- studs; creatures within this radius hear pickup/drop
 	shape: Shape?, -- placeholder part shape; Block if unset
+	source: Source?, -- "zone" if unset
 }
 
 export type Shape = "Block" | "Ball" | "Cylinder" | "Wedge"
@@ -26,6 +30,7 @@ Relics.RaritySpawnWeights = table.freeze({
 	Rare = 10,
 	Epic = 4,
 	Legendary = 1,
+	Mythic = 0.15,
 } :: { [Rarity]: number })
 
 -- Soft glow around world relics, in studs. Short on purpose: the lamp should still matter
@@ -35,13 +40,14 @@ Relics.GlowRange = table.freeze({
 	Uncommon = 5,
 	Rare = 6,
 	Epic = 8,
-	Legendary = 10,
+	Legendary = 12,
+	Mythic = 16,
 } :: { [Rarity]: number })
 Relics.GlowBrightness = 0.8
 -- Mutated relics glow brighter and farther.
 Relics.MutationGlowBonus = 3
 
-Relics.RarityOrder = table.freeze({ "Common", "Uncommon", "Rare", "Epic", "Legendary" } :: { Rarity })
+Relics.RarityOrder = table.freeze({ "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" } :: { Rarity })
 
 -- Chance any spawned relic rolls a mutation (design: ~1-3%).
 Relics.MutationChance = 0.02
@@ -258,6 +264,272 @@ Relics.Defs = table.freeze({
 		weight = 5,
 		noise = 28,
 		shape = "Ball",
+	},
+
+	-- Rare treasures ----------------------------------------------------------------------------
+	GoldenConch = {
+		displayName = "Golden Conch",
+		rarity = "Rare",
+		value = 240,
+		weight = 2,
+		noise = 12,
+		shape = "Ball",
+	},
+	CrystalNautilus = {
+		displayName = "Crystal Nautilus",
+		rarity = "Epic",
+		value = 580,
+		weight = 3,
+		noise = 14,
+		shape = "Ball",
+	},
+	GoldenIdol = { displayName = "Golden Tide Idol", rarity = "Epic", value = 650, weight = 5, noise = 18 },
+	AncientTablet = { displayName = "Tablet of the Deep", rarity = "Epic", value = 700, weight = 5, noise = 16 },
+	PoseidonsTrident = {
+		displayName = "Poseidon's Trident",
+		rarity = "Legendary",
+		value = 2600,
+		weight = 6,
+		noise = 26,
+		shape = "Cylinder",
+	},
+	LeviathanEye = {
+		displayName = "Leviathan's Eye",
+		rarity = "Mythic",
+		value = 8000,
+		weight = 5,
+		noise = 30,
+		shape = "Ball",
+	},
+	StarOfAtlantis = {
+		displayName = "Star of Atlantis",
+		rarity = "Mythic",
+		value = 10000,
+		weight = 4,
+		noise = 30,
+		shape = "Ball",
+	},
+
+	-- Clam pearls (ClamService; odds in Config/Clams) -----------------------------------------------
+	SeaPearl = {
+		displayName = "Sea Pearl",
+		rarity = "Rare",
+		value = 380,
+		weight = 1,
+		noise = 8,
+		shape = "Ball",
+		source = "clam",
+	},
+	MoonPearl = {
+		displayName = "Giant Moon Pearl",
+		rarity = "Epic",
+		value = 950,
+		weight = 2,
+		noise = 10,
+		shape = "Ball",
+		source = "clam",
+	},
+	RosePearl = {
+		displayName = "Giant Rose Pearl",
+		rarity = "Legendary",
+		value = 3000,
+		weight = 3,
+		noise = 12,
+		shape = "Ball",
+		source = "clam",
+	},
+	BlackPearl = {
+		displayName = "Black Abyss Pearl",
+		rarity = "Mythic",
+		value = 9000,
+		weight = 3,
+		noise = 14,
+		shape = "Ball",
+		source = "clam",
+	},
+
+	-- Monster trophies (dropped on a kill; see Config/Creatures) --------------------------------------
+	StingerBarb = {
+		displayName = "Electric Stinger Barb",
+		rarity = "Rare",
+		value = 340,
+		weight = 2,
+		noise = 8,
+		shape = "Wedge",
+		source = "monster",
+	},
+	JellyHeart = {
+		displayName = "Luminous Jelly Heart",
+		rarity = "Epic",
+		value = 900,
+		weight = 2,
+		noise = 10,
+		shape = "Ball",
+		source = "monster",
+	},
+	EelFang = {
+		displayName = "Abyssal Eel Fang",
+		rarity = "Epic",
+		value = 1200,
+		weight = 2,
+		noise = 10,
+		shape = "Wedge",
+		source = "monster",
+	},
+	WardensLure = {
+		displayName = "The Warden's Lure",
+		rarity = "Legendary",
+		value = 5000,
+		weight = 4,
+		noise = 16,
+		shape = "Ball",
+		source = "monster",
+	},
+
+	-- Floor finds (the room dressing itself; see FloorItemService) -------------------------------------
+	SeaStone = {
+		displayName = "Smooth Sea Stone",
+		rarity = "Common",
+		value = 2,
+		weight = 1,
+		noise = 4,
+		shape = "Ball",
+		source = "floor",
+	},
+	KelpBundle = {
+		displayName = "Bundle of Kelp",
+		rarity = "Common",
+		value = 3,
+		weight = 1,
+		noise = 3,
+		shape = "Block",
+		source = "floor",
+	},
+	Seashell = {
+		displayName = "Spiral Seashell",
+		rarity = "Common",
+		value = 4,
+		weight = 1,
+		noise = 4,
+		shape = "Ball",
+		source = "floor",
+	},
+	Starfish = {
+		displayName = "Painted Starfish",
+		rarity = "Common",
+		value = 5,
+		weight = 1,
+		noise = 3,
+		shape = "Block",
+		source = "floor",
+	},
+	SeaAnemone = {
+		displayName = "Sea Anemone",
+		rarity = "Common",
+		value = 6,
+		weight = 1,
+		noise = 3,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	TubeSponge = {
+		displayName = "Tube Sponge",
+		rarity = "Common",
+		value = 6,
+		weight = 1,
+		noise = 3,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	CoralBranch = {
+		displayName = "Coral Branch",
+		rarity = "Common",
+		value = 8,
+		weight = 1,
+		noise = 5,
+		shape = "Block",
+		source = "floor",
+	},
+	BrainCoral = {
+		displayName = "Brain Coral",
+		rarity = "Common",
+		value = 9,
+		weight = 2,
+		noise = 5,
+		shape = "Ball",
+		source = "floor",
+	},
+	Glowcap = {
+		displayName = "Glowcap Mushroom",
+		rarity = "Common",
+		value = 9,
+		weight = 1,
+		noise = 4,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	OldBarrel = {
+		displayName = "Salvaged Barrel",
+		rarity = "Uncommon",
+		value = 28,
+		weight = 5,
+		noise = 16,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	ClayUrn = {
+		displayName = "Clay Urn",
+		rarity = "Uncommon",
+		value = 30,
+		weight = 3,
+		noise = 14,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	CrystalShard = {
+		displayName = "Glowing Crystal Shard",
+		rarity = "Uncommon",
+		value = 40,
+		weight = 2,
+		noise = 10,
+		shape = "Wedge",
+		source = "floor",
+	},
+	RustedAnchor = {
+		displayName = "Rusted Anchor",
+		rarity = "Uncommon",
+		value = 60,
+		weight = 8,
+		noise = 22,
+		shape = "Block",
+		source = "floor",
+	},
+	CoinHeap = {
+		displayName = "Heap of Old Coins",
+		rarity = "Uncommon",
+		value = 70,
+		weight = 3,
+		noise = 14,
+		shape = "Ball",
+		source = "floor",
+	},
+	GoldenUrn = {
+		displayName = "Golden Urn",
+		rarity = "Rare",
+		value = 140,
+		weight = 4,
+		noise = 16,
+		shape = "Cylinder",
+		source = "floor",
+	},
+	TreasureChest = {
+		displayName = "Sunken Treasure Chest",
+		rarity = "Rare",
+		value = 260,
+		weight = 7,
+		noise = 24,
+		shape = "Block",
+		source = "floor",
 	},
 } :: { [string]: RelicDef })
 

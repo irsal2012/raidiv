@@ -16,4 +16,18 @@ return table.freeze({
 	LurkerCount = 2,
 	-- Relative odds for grey-box room modules (not used for the start room).
 	RoomKindWeights = table.freeze({ plain = 3, pillars = 2, crates = 2 }),
+	-- Looks (Util/RoomDressing). The start room is always the first; the rest are dealt out so
+	-- every theme appears before any repeats.
+	StartTheme = "reef",
+	Themes = table.freeze({ "reef", "crystal", "temple", "kelp", "biolume", "wreck", "treasury" } :: { string }),
+	-- A refilled relic spot must have been empty this long, with no diver this close.
+	RelicRefillSeconds = 60,
+	RelicRefillClearStuds = 55,
+	-- The same for things taken off the floor (FloorItemService): the better, the slower.
+	FloorRefillSeconds = table.freeze({
+		Common = 90,
+		Uncommon = 240,
+		Rare = 480,
+	} :: { [string]: number }),
+	FloorRefillClearStuds = 40,
 })

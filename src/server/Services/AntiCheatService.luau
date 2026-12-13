@@ -49,6 +49,11 @@ local function flag(player: Player, kind: string, detail: string)
 	end
 end
 
+-- Other services report refused requests that the normal client can't send.
+function AntiCheatService.report(player: Player, kind: string, detail: string)
+	flag(player, kind, detail)
+end
+
 -- Call right before the server moves a player's character, so the jump isn't flagged.
 function AntiCheatService.expectTeleport(player: Player)
 	local track = trackOf(player)

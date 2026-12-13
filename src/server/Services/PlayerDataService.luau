@@ -30,12 +30,14 @@ local TEMPLATE: Types.Profile = {
 	collection = {},
 	cosmetics = { owned = {}, equipped = {} },
 	purchases = {},
-	stats = { dives = 0, extractions = 0, deaths = 0, earned = 0 }, -- Reconcile adds earned to older saves
+	stats = { dives = 0, extractions = 0, deaths = 0, earned = 0, kills = 0 }, -- Reconcile fills in new fields on older saves
 	onboarding = {},
 	titles = {},
 	collectionRewards = {},
 	tutorial = { step = "" },
 	vipLastClaimDay = 0,
+	weapons = { owned = {}, equipped = "" },
+	powerUps = {},
 }
 
 -- MIGRATIONS[n] upgrades saved data from version n to n + 1. Add one whenever the

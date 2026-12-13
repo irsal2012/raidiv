@@ -12,13 +12,19 @@ local Shared = ReplicatedStorage.Shared
 local Palette = require(Shared.Config.Palette)
 local Types = require(Shared.Types)
 local Relics = require(Shared.Config.Relics)
+local ZoneConfig = require(Shared.Config.Zone)
 local Loot = require(Shared.Logic.Loot)
 local Remotes = require(Shared.Net.Remotes)
-local RelicArt = require(script.Parent.Parent.Util.RelicArt)
+local RelicArt = require(Shared.Art.RelicArt)
 
 -- Prompt range is 10; the extra covers latency.
 local PICKUP_RANGE = 14
-local RESPAWN_SECONDS = 60
+local REFILL_CHECK_SECONDS = 5
+-- Loot nobody came back for disappears after this long, so a busy server doesn't fill up.
+local DROPPED_SECONDS = 600
+-- Finds this good get a banner; the best are announced to the whole server.
+local CELEBRATE = { Epic = true, Legendary = true, Mythic = true }
+local ANNOUNCE = { Legendary = true, Mythic = true }
 
 local RARITY_COLORS = Palette.Rarity
 
@@ -26,7 +32,9 @@ type WorldRelic = {
 	relic: Types.RelicInstance,
 	part: BasePart,
 	slot: number?,
-	owner: number?, -- UserId; only they can take it (tutorial relics)
+	owner: number?, -- UserId; only they can take it (tutorial relics, fresh trophies)
+	tutorial: boolean,
+	expiresAt: number?, -- os.clock() time it disappears
 }
 
 local RelicService = {}
@@ -34,6 +42,8 @@ local RelicService = {}
 local services: any
 local worldRelics: { [string]: WorldRelic } = {}
 local slotOccupant: { [number]: string } = {}
+local slotEmptiedAt: { [number]: number } = {}
+local celebrated: { [string]: boolean } = {} -- relic ids already announced (dropped loot can be re-taken)
 local folder: Folder
 local random = Random.new()
 local notifyRemote = Remotes.get("Notify")
@@ -42,6 +52,27 @@ local function rng(): number
 	return random:NextNumber()
 end
 
+local function labelOf(relic: Types.RelicInstance): string
+	local name = Relics.Defs[relic.relicKey].displayName
+	return if relic.mutation then `{relic.mutation} {name}` else name
+end
+
+-- A rare relic just went into `player`'s bag: banner for them, news for everyone if it's big.
+function RelicService.celebrate(player: Player, relic: Types.RelicInstance)
+	local rarity = Relics.Defs[relic.relicKey].rarity
+	if celebrated[relic.id] or not CELEBRATE[rarity] then
+		return
+	end
+	celebrated[relic.id] = true
+	for _, other in Players:GetPlayers() do
+		if other == player or ANNOUNCE[rarity] then
+			Remotes.get("RareFind")
+				:FireClient(other, player.DisplayName, relic.relicKey, relic.mutation, other == player)
+		end
+	end
+end
+
+-- A brand-new relic with its own id. The only place relics are ever created.
 local function newRelic(relicKey: string, mutation: string?): Types.RelicInstance
 	return {
 		id = HttpService:GenerateGUID(false),
@@ -49,6 +80,10 @@ local function newRelic(relicKey: string, mutation: string?): Types.RelicInstanc
 		mutation = mutation,
 		obtainedAt = 0,
 	}
+end
+
+function RelicService.create(relicKey: string): Types.RelicInstance
+	return newRelic(relicKey, nil)
 end
 
 local function tryPickup(player: Player, id: string)
@@ -65,23 +100,72 @@ local function tryPickup(player: Player, id: string)
 		return
 	end
 	if not services.DiveService.addCarried(player, entry.relic) then
-		notifyRemote:FireClient(player, "Bag full")
+		notifyRemote:FireClient(player, "Bag full! Drop your heaviest find to make room")
 		return
 	end
 
 	worldRelics[id] = nil
 	if entry.slot then
 		slotOccupant[entry.slot] = nil
+		slotEmptiedAt[entry.slot] = os.clock()
 	end
 	local position = entry.part.Position
 	entry.part:Destroy()
 	services.CreatureService.emitNoise(position, Relics.Defs[entry.relic.relicKey].noise)
-	if entry.owner then
+	RelicService.celebrate(player, entry.relic)
+	if entry.tutorial then
 		services.TutorialService.onTutorialRelicTaken(player)
 	end
 end
 
-local function spawnWorldRelic(relic: Types.RelicInstance, position: Vector3, slot: number?, owner: number?)
+-- Sparkles and a soft light column over the better relics, so spotting one from a doorway is a
+-- small thrill of its own. Particle counts stay low: a room never holds more than a few.
+local function addRareEffects(part: BasePart, relic: Types.RelicInstance)
+	local def = Relics.Defs[relic.relicKey]
+	local tier = table.find(Relics.RarityOrder, def.rarity) :: number
+	if tier < 3 then
+		return
+	end
+	local color = RARITY_COLORS[def.rarity]
+	local sparkles = Instance.new("ParticleEmitter")
+	sparkles.Name = "Sparkles"
+	sparkles.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparkles.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	sparkles.LightEmission = 1
+	sparkles.Rate = ({ [3] = 3, [4] = 6, [5] = 10, [6] = 16 } :: { [number]: number })[tier] or 3
+	sparkles.Lifetime = NumberRange.new(1, 2)
+	sparkles.Speed = NumberRange.new(0.5, 1.6)
+	sparkles.SpreadAngle = Vector2.new(180, 180)
+	sparkles.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.3, 0.2 + tier * 0.05),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkles.Parent = part
+	if tier < 4 then
+		return
+	end
+	local height = 6 + (tier - 4) * 4
+	local beam = Instance.new("Part")
+	beam.Name = "Beacon"
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.CastShadow = false
+	beam.Shape = Enum.PartType.Cylinder
+	beam.Material = Enum.Material.Neon
+	beam.Color = color
+	beam.Transparency = 0.8
+	beam.Size = Vector3.new(height, part.Size.X * 0.7, part.Size.X * 0.7)
+	beam.CFrame = CFrame.new(part.Position + Vector3.yAxis * height / 2) * CFrame.Angles(0, 0, math.pi / 2)
+	beam.Parent = part
+end
+
+type SpawnOptions = { slot: number?, owner: number?, tutorial: boolean?, lifetime: number? }
+
+local function spawnWorldRelic(relic: Types.RelicInstance, position: Vector3, options: SpawnOptions)
+	local slot, owner = options.slot, options.owner
 	local def = Relics.Defs[relic.relicKey]
 
 	local part = Instance.new("Part")
@@ -108,7 +192,7 @@ local function spawnWorldRelic(relic: Types.RelicInstance, position: Vector3, sl
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Take"
-	prompt.ObjectText = if relic.mutation then `{relic.mutation} {def.displayName}` else def.displayName
+	prompt.ObjectText = labelOf(relic)
 	prompt.HoldDuration = 0.25
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
@@ -117,39 +201,97 @@ local function spawnWorldRelic(relic: Types.RelicInstance, position: Vector3, sl
 		tryPickup(player, relic.id)
 	end)
 
+	addRareEffects(part, relic)
+	part:SetAttribute("Rarity", def.rarity) -- RelicFxController turns and bobs the better ones
+
 	if owner then
-		part:SetAttribute("TutorialFor", owner) -- the client highlights its own
 		prompt:SetAttribute("OwnerUserId", owner)
+		if options.tutorial then
+			part:SetAttribute("TutorialFor", owner) -- the client highlights its own
+		end
 	end
 
 	part.Parent = folder
-	worldRelics[relic.id] = { relic = relic, part = part, slot = slot, owner = owner }
+	worldRelics[relic.id] = {
+		relic = relic,
+		part = part,
+		slot = slot,
+		owner = owner,
+		tutorial = options.tutorial == true,
+		expiresAt = if options.lifetime then os.clock() + options.lifetime else nil,
+	}
 	if slot then
 		slotOccupant[slot] = relic.id
 	end
 end
 
+-- Puts new relics on empty spots. A spot refills only once it has been empty for a while and no
+-- diver is near enough to see it happen, so a busy server never runs dry.
 local function fillEmptySlots()
+	local divers = {}
+	for _, player in Players:GetPlayers() do
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and services.DiveService.getSession(player) then
+			table.insert(divers, root.Position)
+		end
+	end
 	for slot, position in services.GreyboxService.relicSpawns() do
-		if slotOccupant[slot] then
+		if slotOccupant[slot] or os.clock() - (slotEmptiedAt[slot] or -math.huge) < ZoneConfig.RelicRefillSeconds then
+			continue
+		end
+		local watched = false
+		for _, diver in divers do
+			if (diver - position).Magnitude < ZoneConfig.RelicRefillClearStuds then
+				watched = true
+				break
+			end
+		end
+		if watched then
 			continue
 		end
 		local relicKey, mutation = Loot.rollRelic(services.CurrentsService.relics(), rng)
 		if relicKey then
-			spawnWorldRelic(newRelic(relicKey, mutation), position, slot)
+			spawnWorldRelic(newRelic(relicKey, mutation), position, { slot = slot })
+		end
+	end
+end
+
+local function removeExpired()
+	local now = os.clock()
+	for id, entry in worldRelics do
+		if entry.expiresAt and now >= entry.expiresAt then
+			entry.part:Destroy()
+			worldRelics[id] = nil
 		end
 	end
 end
 
 -- Spawns a relic only `ownerUserId` can take (tutorial relics).
 function RelicService.spawnOwned(relicKey: string, mutation: string?, position: Vector3, ownerUserId: number)
-	spawnWorldRelic(newRelic(relicKey, mutation), position, nil, ownerUserId)
+	spawnWorldRelic(newRelic(relicKey, mutation), position, { owner = ownerUserId, tutorial = true })
 end
 
--- Removes every world relic owned by `ownerUserId`.
+-- A monster's trophy. `ownerUserId` (who earned it) has `reservedSeconds` to pick it up before
+-- anyone can.
+function RelicService.spawnTrophy(relicKey: string, position: Vector3, ownerUserId: number, reservedSeconds: number)
+	local relic = newRelic(relicKey, nil)
+	spawnWorldRelic(relic, position, { owner = ownerUserId, lifetime = DROPPED_SECONDS })
+	task.delay(reservedSeconds, function()
+		local entry = worldRelics[relic.id]
+		if entry and entry.owner == ownerUserId then
+			entry.owner = nil
+			local prompt = entry.part:FindFirstChildOfClass("ProximityPrompt")
+			if prompt then
+				prompt:SetAttribute("OwnerUserId", nil)
+			end
+		end
+	end)
+end
+
+-- Removes every tutorial relic belonging to `ownerUserId`.
 function RelicService.removeOwnedBy(ownerUserId: number)
 	for id, entry in worldRelics do
-		if entry.owner == ownerUserId then
+		if entry.tutorial and entry.owner == ownerUserId then
 			entry.part:Destroy()
 			worldRelics[id] = nil
 		end
@@ -175,8 +317,7 @@ end
 function RelicService.nameNear(position: Vector3, radius: number): string?
 	for _, entry in worldRelics do
 		if (entry.part.Position - position).Magnitude <= radius then
-			local name = Relics.Defs[entry.relic.relicKey].displayName
-			return if entry.relic.mutation then `{entry.relic.mutation} {name}` else name
+			return labelOf(entry.relic)
 		end
 	end
 	return nil
@@ -186,33 +327,24 @@ end
 function RelicService.dropAt(position: Vector3, relics: { Types.RelicInstance })
 	for _, relic in relics do
 		local offset = Vector3.new(random:NextNumber(-3, 3), 0, random:NextNumber(-3, 3))
-		spawnWorldRelic(relic, position + offset, nil)
+		spawnWorldRelic(relic, position + offset, { lifetime = DROPPED_SECONDS })
 	end
 end
 
 function RelicService.init(allServices: any)
 	services = allServices
-end
-
-function RelicService.start()
+	-- Created here, not in start(): tutorial relics may be asked for before this service starts.
 	folder = Instance.new("Folder")
 	folder.Name = "Relics"
 	folder.Parent = Workspace
+end
 
+function RelicService.start()
 	fillEmptySlots()
 	while true do
-		task.wait(RESPAWN_SECONDS)
-		-- Phase 1 has one shared zone; don't pop relics in while someone is looking.
-		local anyoneDiving = false
-		for _, player in Players:GetPlayers() do
-			if services.DiveService.getSession(player) then
-				anyoneDiving = true
-				break
-			end
-		end
-		if not anyoneDiving then
-			fillEmptySlots()
-		end
+		task.wait(REFILL_CHECK_SECONDS)
+		removeExpired()
+		fillEmptySlots()
 	end
 end
 

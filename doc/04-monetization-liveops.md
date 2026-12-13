@@ -3,6 +3,7 @@
 ## 1. Principles
 
 - **Never sell power.** No stronger weapons, no guaranteed survival, no exclusive better loot.
+- **One exception:** the two mermaid tails swim 10% faster. It's small on purpose: any diver can buy a 15% boost (Swim Faster) with Coins.
 - **Sell identity and convenience.** Looks, space, speed of non-competitive tasks.
 - **Earnable path to most things.** Paying accelerates; it doesn't gatekeep.
 - **No paid random items** at launch. If added later, follow Roblox's current policy (odds disclosure and any age restrictions).
@@ -16,6 +17,10 @@
 | Deluxe Base | 199 R$ | +10 display slots, aquarium wall |
 | Fast Boat | 99 R$ | Faster surface travel / quicker queue |
 | VIP Diver | 299 R$ | VIP hub lounge, name tag color, daily bonus Pearls |
+| Swimming trails | 49 / 75 / 99 / 149 / 199 R$ | Bubble Stream, Coral Sunset, Aurora, Golden Wake, Rainbow Tide; shown only while swimming |
+| Mermaid Tail | 150 R$ | Tail while swimming, 10% faster |
+| Royal Leviathan Tail | 450 R$ | Violet and gold tail while swimming, 10% faster |
+| Coral Crown / Manta Wings / Abyssal Seraph Wings | 250 / 600 / 1200 R$ | Worn accessories |
 
 ### 2.2 Developer products (repeatable)
 - **Pearl packs** (premium currency for cosmetics): 80 / 400 / 1,000 / 2,200 R$ tiers with increasing bonus.

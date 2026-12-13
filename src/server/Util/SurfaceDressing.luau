@@ -1,7 +1,8 @@
 --!strict
 -- Art pass over the surface hub (doc/07 §1: "bright afternoon, wooden docks, warm"): a stone
--- quay in a shallow harbor, a dive platform with a diver-down flag, a market stall around the
--- sell counter, a gear shed around the locker, lamp posts and a path to the player bases.
+-- quay in a shallow harbor, a dive platform with a red and white flag, a market stall around the
+-- sell counter, a gear shed around the locker, two shop kiosks, lamp posts and a paved path
+-- out to each player base.
 -- Everything the game code uses (spawn, shaft, ladder, SellCounter, GearLocker, their prompts,
 -- the floating labels and base plots) keeps its position and size; this only restyles those
 -- parts and builds around them.
@@ -28,6 +29,7 @@ local DARK_WOOD = look(Enum.Material.WoodPlanks, 92, 64, 42)
 local HULL = look(Enum.Material.SmoothPlastic, 35, 62, 92)
 local WHITE = look(Enum.Material.SmoothPlastic, 235, 235, 230)
 local FLAG_RED = look(Enum.Material.Fabric, 200, 40, 40)
+local FLAG_WHITE = look(Enum.Material.Fabric, 245, 245, 245)
 local TANK = look(Enum.Material.Metal, 230, 190, 40)
 local IRON = look(Enum.Material.Metal, 55, 58, 62)
 local BRASS = look(Enum.Material.Metal, 181, 146, 66)
@@ -38,6 +40,13 @@ local AWNING_A = look(Enum.Material.Fabric, 200, 170, 60)
 local AWNING_B = look(Enum.Material.Fabric, 240, 236, 225)
 local LOCKER = look(Enum.Material.Metal, 60, 120, 200) -- the "blue locker" players learn
 local FIN = look(Enum.Material.SmoothPlastic, 240, 200, 50)
+local PALM_TRUNK = look(Enum.Material.Wood, 150, 118, 82)
+local PALM_LEAF = look(Enum.Material.Grass, 74, 142, 70)
+local WEAPON_CANOPY = look(Enum.Material.Fabric, 190, 80, 90)
+local POWER_CANOPY = look(Enum.Material.Fabric, 120, 90, 210)
+local STEEL = look(Enum.Material.Metal, 205, 212, 222)
+local CORAL = look(Enum.Material.SmoothPlastic, 255, 120, 130)
+local SPARK = look(Enum.Material.Neon, 130, 220, 255)
 local LAMP_GLOW = look(Enum.Material.Neon, 255, 228, 170)
 
 local function style(part: BasePart, l: Look)
@@ -127,20 +136,14 @@ local function lampPost(parent: Instance, at: Vector3)
 end
 
 -- Shallow harbor water around the quay. Kept above DiveService's dive depth (y -4), so wading
--- never starts a dive. `holes` are X/Z rectangles left dry (the quay, the tutorial cove).
-local function harbor(holes: { { minX: number, maxX: number, minZ: number, maxZ: number } }, extent: number)
+-- never starts a dive. The quay (a square `quayHalf` studs to a side of the origin) stays dry.
+local function harbor(quayHalf: number, extent: number)
 	local terrain = Workspace.Terrain
-	-- Split the square [-extent, extent]² into strips around the holes, on a coarse grid.
+	-- Split the square [-extent, extent]² into strips around the quay, on a coarse grid.
 	local step = 40
 	for x = -extent, extent - step, step do
 		for z = -extent, extent - step, step do
-			local covered = false
-			for _, hole in holes do
-				if x + step > hole.minX and x < hole.maxX and z + step > hole.minZ and z < hole.maxZ then
-					covered = true
-					break
-				end
-			end
+			local covered = x + step > -quayHalf and x < quayHalf and z + step > -quayHalf and z < quayHalf
 			if not covered then
 				local center = Vector3.new(x + step / 2, 0, z + step / 2)
 				terrain:FillBlock(
@@ -212,7 +215,7 @@ end
 
 local HOW_TO_PLAY = {
 	"1  Press DIVE, swim down (C sinks)",
-	"2  Hold E on glowing relics",
+	"2  Hold E to take what you find",
 	"3  Watch your air!",
 	"4  Climb the yellow ladder to keep loot",
 	"5  Sell at the gold stall, upgrade at the blue shed",
@@ -251,32 +254,55 @@ local function buildBoards(parent: Instance): Boards
 	}
 end
 
--- A post with an arrow board pointing along +X (side 1) or -X (side -1), text on both faces.
-local function signpost(parent: Instance, at: Vector3, side: number, text: string)
-	column(parent, at, 0.5, 6.5, DARK_WOOD, true)
-	local arrowCenter = at + Vector3.new(side * 2.8, 5.4, 0)
-	local arrow = prop(parent, CFrame.new(arrowCenter), Vector3.new(5, 1.4, 0.3), BOARD)
-	-- Arrow tip: two wedges, upper and lower, whose thin edges meet at the point. A wedge's
-	-- thin edge is at its front (-Z), so each looks outward along X; the lower one is flipped.
-	local tipBase = arrowCenter + Vector3.new(side * 3.1, 0, 0)
-	local outward = CFrame.lookAt(tipBase, tipBase + Vector3.new(side, 0, 0))
-	for _, half in { 1, -1 } do
+-- A shop kiosk around a station part: back wall, posts, a two-tone canopy in the station's
+-- colour and whatever `stock(frame)` hangs up. `station` looks at its customers (-Z).
+local function kiosk(parent: Instance, station: BasePart, canopy: Look, stock: (CFrame) -> ())
+	local size = station.Size
+	local base = station.CFrame * CFrame.new(0, -size.Y / 2, 0) -- on the ground
+	style(station, DARK_WOOD)
+	prop(
+		parent,
+		station.CFrame * CFrame.new(0, size.Y / 2 + 0.15, 0),
+		Vector3.new(size.X + 0.4, 0.3, size.Z + 0.4),
+		canopy
+	)
+	prop(parent, base * CFrame.new(0, 3.3, size.Z / 2 + 2), Vector3.new(size.X + 3, 6.6, 0.4), DECK, nil, true)
+	for _, x in { -size.X / 2 - 1.2, size.X / 2 + 1.2 } do
+		prop(parent, base * CFrame.new(x, 2.9, -size.Z / 2 - 1), Vector3.new(0.4, 5.8, 0.4), DARK_WOOD)
+	end
+	for i = 1, 4 do
+		local x = -size.X / 2 - 1.5 + (i - 0.5) * (size.X + 3) / 4
 		prop(
 			parent,
-			outward * CFrame.new(0, half * 0.35, 0) * CFrame.Angles(0, 0, if half == 1 then 0 else math.pi),
-			Vector3.new(0.3, 0.7, 1.2),
-			BOARD,
-			Enum.PartType.Wedge
+			base * CFrame.new(x, 6.4, 0.2) * CFrame.Angles(math.rad(8), 0, 0),
+			Vector3.new((size.X + 3) / 4, 0.2, size.Z + 5),
+			if i % 2 == 0 then AWNING_B else canopy
 		)
 	end
-	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		textLabel(
-			surfaceFrame(arrow, face),
-			text,
-			UDim2.fromScale(0, 0),
-			UDim2.fromScale(1, 1),
-			Color3.fromRGB(230, 230, 230),
-			Enum.Font.GothamBlack
+	stock(base * CFrame.new(0, 0, size.Z / 2 + 1.7))
+end
+
+-- A palm between two bases: a leaning trunk and a crown of fronds.
+local function palm(parent: Instance, at: Vector3, yaw: number)
+	local frame = CFrame.new(at) * CFrame.Angles(0, yaw, 0)
+	for i = 1, 4 do
+		frame *= CFrame.Angles(math.rad(4), 0, 0)
+		column(parent, (frame * CFrame.new(0, (i - 1) * 2.9, 0)).Position, 1.3 - i * 0.12, 3.1, PALM_TRUNK, true)
+	end
+	local crown = frame * CFrame.new(0, 11.6, 0)
+	for i = 1, 7 do
+		local frond = CFrame.new(crown.Position) * CFrame.Angles(0, i / 7 * math.pi * 2, 0)
+		prop(
+			parent,
+			frond * CFrame.Angles(math.rad(12), 0, 0) * CFrame.new(0, 0.3, -1.9),
+			Vector3.new(1.3, 0.15, 4),
+			PALM_LEAF
+		)
+		prop(
+			parent,
+			frond * CFrame.Angles(math.rad(-22), 0, 0) * CFrame.new(0, 1.35, -4.9),
+			Vector3.new(0.95, 0.15, 3.4),
+			PALM_LEAF
 		)
 	end
 end
@@ -287,9 +313,11 @@ export type Hub = {
 	boat: BasePart,
 	counter: BasePart,
 	locker: BasePart,
+	weapons: BasePart,
+	powerUps: BasePart,
+	plots: { { x: number, z: number, angle: number } }, -- base plot centers
+	plotSize: number,
 	quayHalf: number, -- the ground plate's half-width
-	cove: Vector3, -- tutorial cove center, kept dry
-	coveHalf: number,
 }
 
 function SurfaceDressing.dress(parent: Instance, hub: Hub): Boards
@@ -331,9 +359,32 @@ function SurfaceDressing.dress(parent: Instance, hub: Hub): Boards
 	end
 
 	local boards = buildBoards(folder)
-	-- Signposts at the plaza's east and west edges, pointing out to the base plots.
-	for _, side in { -1, 1 } do
-		signpost(folder, Vector3.new(side * (px - 2), 0, 2), side, "PLAYER BASES")
+	-- A paved path from the plaza out to each base plot, a kerb around the plot, and palms in the
+	-- gaps between plots. Path tops sit just under the plaza's so the two never flicker.
+	local shaftCenter = Vector3.zero
+	for _, plot in hub.plots do
+		local center = Vector3.new(plot.x, 0, plot.z)
+		local outward = center.Unit
+		local from, to = 37, center.Magnitude - hub.plotSize / 2
+		local middle = outward * (from + to) / 2
+		prop(
+			folder,
+			CFrame.lookAt(middle + Vector3.yAxis * 0.03, middle + Vector3.yAxis * 0.03 + outward),
+			Vector3.new(9, 0.06, to - from),
+			PLAZA
+		)
+		local frame = CFrame.lookAt(center, shaftCenter)
+		prop(folder, frame * CFrame.new(0, 0.1, 0), Vector3.new(hub.plotSize + 3, 0.2, hub.plotSize + 3), RIM)
+		for _, x in { -5.5, 5.5 } do
+			lampPost(folder, (frame * CFrame.new(x, 0, -hub.plotSize / 2 - 4)).Position)
+		end
+		-- Halfway to each neighbouring step of the circle.
+		for _, turn in { -30, 30 } do
+			local between = CFrame.Angles(0, math.rad(turn), 0) * center
+			if between.Z < center.Magnitude * 0.85 then
+				palm(folder, between * 1.12, math.rad(plot.angle + turn))
+			end
+		end
 	end
 
 	-- Dive platform: the boat block becomes a deck with a hull band, rails, flag mast and gear.
@@ -352,16 +403,11 @@ function SurfaceDressing.dress(parent: Instance, hub: Hub): Boards
 		prop(folder, bc * CFrame.new(x, deckY + 2.2, 0), Vector3.new(0.2, 0.2, bs.Z - 0.6), IRON)
 	end
 	prop(folder, bc * CFrame.new(0, deckY + 2.2, -bs.Z / 2 + 0.2), Vector3.new(bs.X - 0.4, 0.2, 0.2), IRON)
-	-- Diver-down flag (red with a white diagonal) on a mast at the bow corner.
+	-- Flag on a mast at the bow corner: red on top, white below.
 	local mastBase = (bc * CFrame.new(bs.X / 2 - 1.2, deckY, -bs.Z / 2 + 1.2)).Position
 	column(folder, mastBase, 0.35, 9, WHITE)
-	local flag = prop(folder, CFrame.new(mastBase + Vector3.new(-1.7, 7.8, 0)), Vector3.new(3, 2, 0.1), FLAG_RED)
-	prop(
-		folder,
-		flag.CFrame * CFrame.new(0, 0, -0.06) * CFrame.Angles(0, 0, math.atan2(2, 3)),
-		Vector3.new(3.4, 0.45, 0.05),
-		WHITE
-	)
+	prop(folder, CFrame.new(mastBase + Vector3.new(-1.7, 8.3, 0)), Vector3.new(3, 1, 0.1), FLAG_RED)
+	prop(folder, CFrame.new(mastBase + Vector3.new(-1.7, 7.3, 0)), Vector3.new(3, 1, 0.1), FLAG_WHITE)
 	-- Air tanks and a rope coil on deck.
 	for i = 0, 2 do
 		column(folder, (bc * CFrame.new(-bs.X / 2 + 1, deckY, -bs.Z / 2 + 1.2 + i * 0.9)).Position, 0.75, 2.4, TANK)
@@ -445,13 +491,45 @@ function SurfaceDressing.dress(parent: Instance, hub: Hub): Boards
 	end
 	crate(folder, lockerBase + Vector3.new(-ls.X / 2 - 4, 0, 2), 2.4, -0.3)
 
+	-- Weapon kiosk: blades and a harpoon on the back wall.
+	kiosk(folder, hub.weapons, WEAPON_CANOPY, function(wall)
+		for i, x in { -3.4, -1.7 } do
+			local blade = wall * CFrame.new(x, 4, 0) * CFrame.Angles(0, 0, math.rad(if i == 1 then 18 else -18))
+			prop(folder, blade * CFrame.new(0, 0.6, 0), Vector3.new(0.4, 2.8, 0.12), if i == 1 then STEEL else CORAL)
+			prop(folder, blade * CFrame.new(0, -0.85, 0), Vector3.new(1.1, 0.2, 0.25), BRASS)
+			prop(folder, blade * CFrame.new(0, -1.3, 0), Vector3.new(0.22, 0.8, 0.22), DARK_WOOD)
+		end
+		local shaft = wall * CFrame.new(1.8, 3.9, 0)
+		prop(folder, shaft, Vector3.new(4.2, 0.22, 0.22), STEEL)
+		prop(folder, shaft * CFrame.new(-1.2, -0.45, 0), Vector3.new(1.6, 0.6, 0.4), IRON)
+		for _, y in { -0.35, 0, 0.35 } do
+			prop(folder, shaft * CFrame.new(2.3, y, 0), Vector3.new(0.9, 0.12, 0.12), BRASS)
+		end
+	end)
+	-- Power-up bench: a coil, batteries and a pair of jets.
+	kiosk(folder, hub.powerUps, POWER_CANOPY, function(wall)
+		for i = 0, 3 do
+			ring(folder, wall * CFrame.new(-2.6, 2.6 + i * 0.6, 0.1), 0.55, 0.16, BRASS)
+		end
+		prop(folder, wall * CFrame.new(-2.6, 5, 0.1), Vector3.one * 0.9, SPARK, Enum.PartType.Ball)
+		for i = 0, 2 do
+			local cell = wall * CFrame.new(-0.4 + i * 0.9, 3.6, 0)
+			prop(folder, cell, Vector3.new(0.65, 1.7, 0.4), IRON)
+			prop(folder, cell * CFrame.new(0, 0.2, -0.12), Vector3.new(0.4, 0.9, 0.3), SPARK)
+		end
+		for _, x in { 2.6, 3.6 } do
+			prop(folder, wall * CFrame.new(x, 3.9, 0), Vector3.new(0.75, 2.2, 0.6), TANK)
+			prop(folder, wall * CFrame.new(x, 2.6, 0), Vector3.new(0.5, 0.5, 0.4), SPARK)
+		end
+	end)
+
 	-- Lamp posts along the walkways (no lights: neon heads only, for performance).
 	for _, at in
 		{
-			Vector3.new(-13, 0, -9),
-			Vector3.new(13, 0, -9),
-			Vector3.new(-13, 0, 16),
-			Vector3.new(13, 0, 16),
+			Vector3.new(-17, 0, -9),
+			Vector3.new(17, 0, -9),
+			Vector3.new(-17, 0, 22),
+			Vector3.new(17, 0, 22),
 			Vector3.new(-px + 2, 0, minZ + 2),
 			Vector3.new(px - 2, 0, minZ + 2),
 			Vector3.new(-px + 2, 0, maxZ - 2),
@@ -466,11 +544,7 @@ function SurfaceDressing.dress(parent: Instance, hub: Hub): Boards
 		column(folder, Vector3.new(x, 0, -hub.quayHalf + 3), 1.2, 1.6, IRON, true)
 	end
 
-	local q, c, h = hub.quayHalf, hub.cove, hub.coveHalf
-	harbor({
-		{ minX = -q, maxX = q, minZ = -q, maxZ = q },
-		{ minX = c.X - h, maxX = c.X + h, minZ = c.Z - h, maxZ = c.Z + h },
-	}, 600)
+	harbor(hub.quayHalf, 600)
 	return boards
 end
 

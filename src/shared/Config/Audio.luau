@@ -11,7 +11,7 @@ return table.freeze({
 	Pickup = "rbxassetid://78199681133480", -- relic taken
 	Extract = "rbxassetid://140684955028197", -- climbed out with a relic haul
 	Sonar = "rbxassetid://134457611118209", -- sonar pulse
-	Stinger = "rbxassetid://109914527393615", -- tutorial scare
+	Stinger = "rbxassetid://109914527393615", -- unused since the tutorial scare was removed
 	CreatureAlert = "rbxassetid://86073430720050", -- a Drifter heard something (3D, from the creature)
 	CreatureChase = "rbxassetid://110749178495572", -- looping while a Drifter or Warden is chasing (3D)
 	LurkerWindup = "rbxassetid://96750738447391", -- the Lurker's dodge cue (3D)

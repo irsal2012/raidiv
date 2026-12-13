@@ -20,12 +20,14 @@ export type Profile = {
 	collection: { [string]: boolean }, -- discovered relicKeys
 	cosmetics: { owned: { [string]: boolean }, equipped: { [string]: string } },
 	purchases: { [string]: boolean }, -- processed receipt IDs
-	stats: { dives: number, extractions: number, deaths: number, earned: number }, -- earned: lifetime Coins from selling (leaderboard)
+	stats: { dives: number, extractions: number, deaths: number, earned: number, kills: number }, -- earned: lifetime Coins from selling (leaderboard)
 	onboarding: { [string]: boolean }, -- onboarding funnel steps already logged
 	titles: { [string]: boolean }, -- earned titles (display comes with cosmetics)
 	collectionRewards: { [string]: boolean }, -- collection milestones already paid
 	tutorial: { step: string }, -- "" until first join; see Config/Tutorial
 	vipLastClaimDay: number, -- UTC day number of the last VIP Pearl bonus
+	weapons: { owned: { [string]: boolean }, equipped: string }, -- Config/Arsenal weapon ids
+	powerUps: { [string]: number }, -- Config/Arsenal power-up id -> level owned
 }
 
 -- Server -> client every dive tick.
@@ -69,6 +71,31 @@ export type ShopState = {
 	passes: { [string]: boolean },
 	ownedCosmetics: { [string]: boolean },
 	equipped: { [string]: string },
+}
+
+-- One relic as the client sees it: in the selling window and the inventory.
+export type RelicItem = { id: string, relicKey: string, mutation: string?, value: number }
+
+-- Server -> client for the inventory window. `carried` is the bag on the current dive.
+export type InventoryState = {
+	stored: { RelicItem },
+	carried: { RelicItem },
+}
+
+-- Server -> client for the Power Shop and the combat bar.
+export type ArsenalState = {
+	coins: number,
+	ownedWeapons: { [string]: boolean },
+	equippedWeapon: string, -- "" = unarmed
+	powerUps: { [string]: number },
+}
+
+-- Server -> client: something happened in a fight. Drawn on the client, decided on the server.
+export type CombatEvent = {
+	kind: "hit" | "kill" | "stun" | "miss" | "hurt",
+	position: Vector3,
+	amount: number?,
+	from: Vector3?, -- where a shot came from, for a tracer
 }
 
 export type PingKind = "relic" | "danger" | "look"

@@ -1,11 +1,10 @@
 --!strict
--- Tutorial on the client: an objective banner (with Skip), a highlight on whatever the
--- current step points at, and the scripted, harmless creature scare. The server owns the step.
+-- Tutorial on the client: an objective banner (with Skip) and a highlight on whatever the
+-- current step points at. The server owns the step.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -47,7 +46,7 @@ local function targetsFor(step: string): ({ Instance }, { GuiObject })
 			end
 		end
 	elseif step == "escape" then
-		table.insert(world, find(Workspace, "TutorialCove", "TutorialLadder"))
+		table.insert(world, find(Workspace, "Zone", "ExitLadder"))
 	elseif step == "sell" then
 		table.insert(world, find(Workspace, "Zone", "SellCounter"))
 	elseif step == "upgrade" then
@@ -63,53 +62,39 @@ local function targetsFor(step: string): ({ Instance }, { GuiObject })
 	return world, ui
 end
 
--- Harmless client-only creature: glides at you out of the dark, then vanishes.
-local function playScare()
-	local camera = Workspace.CurrentCamera
-	local character = localPlayer.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not camera or not root then
+-- Relics reserved for someone else (tutorial relics, fresh monster trophies) can't be taken by
+-- us, so hide their prompts until the server lifts the reservation.
+local function filterRelicPrompt(instance: Instance)
+	if not instance:IsA("ProximityPrompt") then
 		return
 	end
-	local ghost = Instance.new("Part")
-	ghost.Name = "TutorialScare"
-	ghost.Shape = Enum.PartType.Ball
-	ghost.Size = Vector3.one * 7
-	ghost.Anchored = true
-	ghost.CanCollide = false
-	ghost.CanQuery = false
-	ghost.Color = Color3.fromRGB(20, 25, 30)
-	ghost.Position = root.Position + camera.CFrame.LookVector * 30
-	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 40, 40)
-	light.Range = 18
-	light.Brightness = 4
-	light.Parent = ghost
-	ghost.Parent = Workspace
-
-	local rush = TweenService:Create(
-		ghost,
-		TweenInfo.new(1.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Position = root.Position + camera.CFrame.LookVector * 6 }
-	)
-	rush:Play()
-	rush.Completed:Once(function()
-		local fade = TweenService:Create(ghost, TweenInfo.new(0.6), { Transparency = 1, Size = Vector3.one * 12 })
-		fade:Play()
-		fade.Completed:Once(function()
-			ghost:Destroy()
-		end)
-	end)
+	local prompt = instance
+	local function apply()
+		local owner = prompt:GetAttribute("OwnerUserId")
+		prompt.Enabled = owner == nil or owner == localPlayer.UserId
+	end
+	apply()
+	prompt:GetAttributeChangedSignal("OwnerUserId"):Connect(apply)
 end
 
--- Other players' tutorial relics can't be taken by us, so hide their prompts.
-local function filterRelicPrompt(instance: Instance)
-	if instance:IsA("ProximityPrompt") then
-		local owner = instance:GetAttribute("OwnerUserId")
-		if owner ~= nil then
-			instance.Enabled = owner == localPlayer.UserId
+-- Several new players may be in the first room at once, each with their own three relics in the
+-- same spots: draw only ours.
+local function hideOthersRelic(part: Instance)
+	local owner = part:GetAttribute("TutorialFor")
+	if owner == nil or owner == localPlayer.UserId then
+		return
+	end
+	local function hide(instance: Instance)
+		if instance:IsA("BasePart") then
+			instance.LocalTransparencyModifier = 1
+		elseif instance:IsA("Light") or instance:IsA("ParticleEmitter") then
+			(instance :: any).Enabled = false
 		end
 	end
+	for _, descendant in part:GetDescendants() do
+		hide(descendant)
+	end
+	part.DescendantAdded:Connect(hide)
 end
 
 function TutorialController.start()
@@ -165,13 +150,16 @@ function TutorialController.start()
 		end
 		text.Text = message
 	end)
-	Remotes.get("TutorialScare").OnClientEvent:Connect(playScare)
 
 	local relics = Workspace:WaitForChild("Relics")
 	for _, descendant in relics:GetDescendants() do
 		filterRelicPrompt(descendant)
 	end
 	relics.DescendantAdded:Connect(filterRelicPrompt)
+	for _, part in relics:GetChildren() do
+		hideOthersRelic(part)
+	end
+	relics.ChildAdded:Connect(hideOthersRelic)
 
 	-- Highlights follow the current targets. Checked twice a second so streamed-in or
 	-- respawned targets get picked up; only changes are applied, so nothing flickers.

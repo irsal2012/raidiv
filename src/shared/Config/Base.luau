@@ -1,16 +1,15 @@
 --!strict
--- Personal bases: surface plots in two blocks either side of the central plaza, one per
--- player, each with display pedestals and a name sign facing the plaza. Set the place's Max
--- Players to at most 2 * Columns * Rows (16) so everyone gets a plot.
+-- Personal bases: five surface plots on a circle around the dive shaft, one per player, each
+-- with display pedestals and a name sign facing the shaft. The circle is split into six equal
+-- 60-degree steps; the leaderboard wall holds the north step and the plots hold the other five,
+-- so every plot is the same distance from the shaft and from its neighbours, and none is
+-- behind the boards. Set the place's Max Players to 5 so everyone gets a plot.
 
 return table.freeze({
 	Slots = 10, -- the Deluxe Base game pass adds 10 more (doc/04)
-	-- Per side: Columns plots across (outward from the plaza) by Rows plots along Z.
-	Columns = 2,
-	Rows = 4,
+	PlotCount = 5,
 	PlotSize = 30,
-	PlotSpacing = 34, -- center to center; leaves a 4-stud walkway between plots
-	InnerX = 53, -- |X| of the column nearest the plaza (plaza edge at 36)
-	FirstZ = -51, -- Z of the southernmost row
+	Radius = 92, -- shaft center to plot center
+	StepDegrees = 60,
 	PedestalRange = 12, -- server-side check for pedestal prompts
 })

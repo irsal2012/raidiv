@@ -4,9 +4,12 @@
 -- ball and draws a body that follows it and animates every frame, so the server does no extra
 -- work and behaviour is untouched. Glowing parts take the light's colour, keeping the state
 -- cue players learn.
+--   Stinger: small violet jellyfish with sparking arms.
 --   Drifter: ghostly jellyfish, glowing core, swaying tentacles.
 --   Lurker: eel peering from its vent; only its eyes show while hidden.
 --   Warden: huge anglerfish with teeth and a glowing lure.
+-- A hurt or stunned creature also gets a name, health bar and stun countdown, and a stunned one
+-- stops moving. Bodies glide toward the server's position, which only arrives in steps.
 
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -15,10 +18,19 @@ local CreatureVisualsController = {}
 
 type Visual = {
 	core: BasePart,
+	pose: CFrame, -- smoothed copy of the core's CFrame; bodies are drawn here
+	clock: number, -- animation time: stands still while stunned
+	tag: Tag?,
 	light: PointLight?,
 	update: (now: number, dt: number) -> (),
 	parts: { BasePart },
 }
+
+type Tag = { gui: BillboardGui, name: TextLabel, bar: Frame, fill: Frame, stun: TextLabel }
+
+local GLIDE = 14 -- higher follows the server more tightly
+local TELEPORT_DISTANCE = 20
+local STUN_BLUE = Color3.fromRGB(110, 190, 255)
 
 local visuals: { [BasePart]: Visual } = {}
 local folder: Folder
@@ -52,8 +64,8 @@ local function piece(size: Vector3, color: Color3, material: Enum.Material?, sha
 end
 
 -- Upright frame at the core, turned to where it's heading (ignores pitch).
-local function uprightFrame(core: BasePart): CFrame
-	local look = core.CFrame.LookVector
+local function uprightFrame(core: CFrame): CFrame
+	local look = core.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
 	if flat.Magnitude < 1e-3 then
 		return CFrame.new(core.Position)
@@ -68,11 +80,11 @@ local function stateColor(visual: Visual, fallback: Color3): Color3
 	return if light then light.Color else fallback
 end
 
--- Drifter -------------------------------------------------------------------------------------
+-- Jellyfish (Drifter, Stinger) -------------------------------------------------------------------
 
-local function buildDrifter(core: BasePart, visual: Visual)
+local function buildJellyfish(core: BasePart, visual: Visual, bellColor: Color3, armColor: Color3, arms: number)
 	local k = core.Size.X / 6
-	local bell = piece(Vector3.new(6, 4, 6) * k, Color3.fromRGB(80, 120, 130), nil, "ellipsoid")
+	local bell = piece(Vector3.new(6, 4, 6) * k, bellColor, nil, "ellipsoid")
 	bell.Transparency = 0.35
 	local heart = piece(Vector3.new(2.6, 1.8, 2.6) * k, Color3.new(1, 1, 1), Enum.Material.Neon, "ellipsoid")
 	heart.Transparency = 0.25
@@ -81,11 +93,11 @@ local function buildDrifter(core: BasePart, visual: Visual)
 		table.insert(eyes, piece(Vector3.one * 0.45 * k, Color3.new(1, 1, 1), Enum.Material.Neon, "ellipsoid"))
 	end
 	local tentacles = {}
-	for i = 1, 8 do
+	for i = 1, arms do
 		local length = (4.5 + (i % 3) * 1.2) * k
-		local strand = piece(Vector3.new(0.25 * k, length, 0.25 * k), Color3.fromRGB(150, 190, 195))
+		local strand = piece(Vector3.new(0.25 * k, length, 0.25 * k), armColor)
 		strand.Transparency = 0.4
-		table.insert(tentacles, { part = strand, length = length, angle = (i / 8) * math.pi * 2 })
+		table.insert(tentacles, { part = strand, length = length, angle = (i / arms) * math.pi * 2 })
 	end
 	for _, p in { bell, heart, table.unpack(eyes) } do
 		table.insert(visual.parts, p)
@@ -95,7 +107,7 @@ local function buildDrifter(core: BasePart, visual: Visual)
 	end
 
 	visual.update = function(now)
-		local frame = uprightFrame(core) * CFrame.new(0, math.sin(now * 1.3) * 0.4 * k, 0)
+		local frame = uprightFrame(visual.pose) * CFrame.new(0, math.sin(now * 1.3) * 0.4 * k, 0)
 		local pulse = 1 + 0.08 * math.sin(now * 2.6)
 		bell.Size = Vector3.new(6 * pulse, 4 / pulse, 6 * pulse) * k
 		bell.CFrame = frame
@@ -112,6 +124,24 @@ local function buildDrifter(core: BasePart, visual: Visual)
 			t.part.CFrame = root * sway * CFrame.new(0, -t.length / 2, 0)
 		end
 	end
+end
+
+local function buildDrifter(core: BasePart, visual: Visual)
+	buildJellyfish(core, visual, Color3.fromRGB(80, 120, 130), Color3.fromRGB(150, 190, 195), 8)
+end
+
+local function buildStinger(core: BasePart, visual: Visual)
+	buildJellyfish(core, visual, Color3.fromRGB(150, 90, 190), Color3.fromRGB(225, 170, 255), 6)
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(230, 190, 255))
+	sparks.LightEmission = 1
+	sparks.Rate = 5
+	sparks.Lifetime = NumberRange.new(0.3, 0.6)
+	sparks.Speed = NumberRange.new(1, 3)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Size = NumberSequence.new(0.35, 0)
+	sparks.Parent = visual.parts[1]
 end
 
 -- Lurker --------------------------------------------------------------------------------------
@@ -161,8 +191,8 @@ local function buildLurker(core: BasePart, visual: Visual)
 
 	visual.update = function(now)
 		local state = core:GetAttribute("State")
-		local shown = state == "Windup" or state == "Lunge" or state == "Retreat"
-		local position = core.Position
+		local shown = state == "Windup" or state == "Lunge" or state == "Retreat" or state == "Stunned"
+		local position = visual.pose.Position
 		if (position - trail[#trail]).Magnitude > spacing * 0.5 then
 			table.insert(trail, position)
 			if #trail > SEGMENTS * 3 then
@@ -170,10 +200,7 @@ local function buildLurker(core: BasePart, visual: Visual)
 			end
 		end
 
-		local look = if state == "Lunge" or state == "Retreat" then core.CFrame.LookVector else restLook
-		if state == "Retreat" then
-			look = -look -- it backs into the vent head first toward the room
-		end
+		local look = if state == "Lunge" or state == "Retreat" then visual.pose.LookVector else restLook
 		local frame = CFrame.lookAt(position, position + look)
 		if state == "Windup" then
 			frame *= CFrame.new(math.sin(now * 40) * 0.08 * k, 0, 0) -- trembling
@@ -234,7 +261,7 @@ local function buildWarden(core: BasePart, visual: Visual)
 	end
 
 	visual.update = function(now)
-		local frame = uprightFrame(core) * CFrame.new(0, math.sin(now * 0.8) * 0.3 * k, 0)
+		local frame = uprightFrame(visual.pose) * CFrame.new(0, math.sin(now * 0.8) * 0.3 * k, 0)
 		local glow = stateColor(visual, Color3.fromRGB(255, 60, 40))
 		local chomp = 0.15 + 0.15 * math.sin(now * 3)
 		body.CFrame = frame
@@ -264,10 +291,71 @@ end
 -- Shared --------------------------------------------------------------------------------------
 
 local BUILDERS: { [string]: (BasePart, Visual) -> () } = {
+	Stinger = buildStinger,
 	Drifter = buildDrifter,
 	Lurker = buildLurker,
 	Warden = buildWarden,
 }
+
+-- Name, health and stun countdown above the creature.
+local function buildTag(core: BasePart): Tag
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "CreatureTag"
+	gui.Size = UDim2.fromOffset(150, 46)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, core.Size.Y / 2 + 2.5, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 60
+	gui.Enabled = false
+	local function text(y: number, height: number, color: Color3): TextLabel
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Position = UDim2.fromOffset(0, y)
+		label.Size = UDim2.new(1, 0, 0, height)
+		label.Font = Enum.Font.GothamBold
+		label.TextScaled = true
+		label.TextColor3 = color
+		label.TextStrokeTransparency = 0.4
+		label.Text = ""
+		label.Parent = gui
+		return label
+	end
+	local stun = text(0, 18, STUN_BLUE)
+	local name = text(19, 14, Color3.new(1, 1, 1))
+	local bar = Instance.new("Frame")
+	bar.BorderSizePixel = 0
+	bar.BackgroundColor3 = Color3.fromRGB(15, 20, 25)
+	bar.Position = UDim2.new(0.1, 0, 0, 36)
+	bar.Size = UDim2.new(0.8, 0, 0, 8)
+	bar.Parent = gui
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.BackgroundColor3 = Color3.fromRGB(120, 225, 130)
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.Parent = bar
+	gui.Adornee = core
+	gui.Parent = folder
+	return { gui = gui, name = name, bar = bar, fill = fill, stun = stun }
+end
+
+local function updateTag(visual: Visual)
+	local core = visual.core
+	local health, full = core:GetAttribute("Health"), core:GetAttribute("MaxHealth")
+	local stunnedUntil = core:GetAttribute("StunnedUntil")
+	local stunLeft = if typeof(stunnedUntil) == "number" then stunnedUntil - Workspace:GetServerTimeNow() else 0
+	local hurt = typeof(health) == "number" and typeof(full) == "number" and health < full
+	if not hurt and stunLeft <= 0 then
+		if visual.tag then
+			visual.tag.gui.Enabled = false
+		end
+		return
+	end
+	local tag = visual.tag or buildTag(core)
+	visual.tag = tag
+	tag.gui.Enabled = true
+	tag.name.Text = tostring(core:GetAttribute("DisplayName") or core.Name)
+	tag.fill.Size = UDim2.fromScale(math.clamp((health :: any) / (full :: any), 0, 1), 1)
+	tag.stun.Text = if stunLeft > 0 then `STUNNED {math.ceil(stunLeft)}s` else ""
+end
 
 local function remove(core: BasePart)
 	local visual = visuals[core]
@@ -275,6 +363,9 @@ local function remove(core: BasePart)
 		visuals[core] = nil
 		for _, part in visual.parts do
 			part:Destroy()
+		end
+		if visual.tag then
+			visual.tag.gui:Destroy()
 		end
 	end
 end
@@ -287,6 +378,8 @@ local function watch(instance: Instance)
 	core.LocalTransparencyModifier = 1 -- the server's ball stays for logic and light only
 	local visual: Visual = {
 		core = core,
+		pose = core.CFrame,
+		clock = os.clock(),
 		light = core:FindFirstChildOfClass("PointLight"),
 		update = function() end,
 		parts = {},
@@ -311,10 +404,16 @@ function CreatureVisualsController.start()
 	Workspace.ChildAdded:Connect(watch)
 
 	RunService.RenderStepped:Connect(function(dt)
-		local now = os.clock()
+		local blend = 1 - math.exp(-GLIDE * dt)
 		for core, visual in visuals do
 			core.LocalTransparencyModifier = 1
-			visual.update(now, dt)
+			local far = (core.Position - visual.pose.Position).Magnitude > TELEPORT_DISTANCE
+			visual.pose = if far then core.CFrame else visual.pose:Lerp(core.CFrame, blend)
+			if core:GetAttribute("State") ~= "Stunned" then
+				visual.clock += dt
+			end
+			visual.update(visual.clock, dt)
+			updateTag(visual)
 		end
 	end)
 end

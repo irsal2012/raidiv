@@ -33,8 +33,10 @@ local MAX_ATTEMPTS = 2000
 
 local ZoneLayout = {}
 
+-- Adding 0 turns -0 into 0: math.round(-0.3) is -0, which would print as "-0" and name a room
+-- that doesn't exist.
 function ZoneLayout.key(x: number, z: number): string
-	return `{x},{z}`
+	return `{x + 0},{z + 0}`
 end
 
 local function pick<T>(list: { T }, rng: () -> number): number

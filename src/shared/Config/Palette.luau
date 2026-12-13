@@ -9,5 +9,6 @@ return table.freeze({
 		Rare = Color3.fromRGB(70, 140, 255),
 		Epic = Color3.fromRGB(170, 90, 255),
 		Legendary = Color3.fromRGB(255, 190, 40),
+		Mythic = Color3.fromRGB(255, 90, 170),
 	} :: { [string]: Color3 }),
 })

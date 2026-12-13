@@ -7,8 +7,8 @@ return table.freeze({
 	Text = table.freeze({
 		dive = "Press DIVE to jump in",
 		relics = "Swim down and grab the 3 glowing relics",
-		escape = "Something's coming! Climb the yellow ladder out",
-		sell = "Sell your relics at the gold counter",
+		escape = "Nice haul! Climb the yellow ladder before your air runs out",
+		sell = "Open the gold counter and choose relics to sell",
 		upgrade = "Buy your first upgrade at the blue Gear Locker",
 		base = "Visit your base: show off your best finds here",
 		squad = "Diving is better with friends. Tap SQUAD to team up or invite a friend",

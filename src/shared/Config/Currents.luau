@@ -17,8 +17,8 @@ local currents: { Current } = {
 	{
 		id = "rich",
 		name = "Rich Currents",
-		description = "Rare, Epic and Legendary relics are twice as common.",
-		rarityMultipliers = { Rare = 2, Epic = 2, Legendary = 2 },
+		description = "Rare and better relics are twice as common.",
+		rarityMultipliers = { Rare = 2, Epic = 2, Legendary = 2, Mythic = 2 },
 	},
 	{
 		id = "glowing",

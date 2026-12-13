@@ -1,14 +1,17 @@
 --!strict
 -- Scales the game's screens to the viewport so panels fit phones (mobile-first, doc/02 §4.7).
 -- Layouts are authored at 720 px tall; a landscape phone is ~360 px, so everything shrinks,
--- but never below MIN_SCALE so buttons stay tappable. Only our own ScreenGuis are touched:
+-- but never below MIN_SCALE so buttons stay tappable. Held upright, width is the limit: the
+-- widest window has to fit. Only our own ScreenGuis are touched:
 -- Roblox's TouchGui and ContextActionGui also live in PlayerGui and must keep their size.
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
 local DESIGN_HEIGHT = 720
+local DESIGN_WIDTH = 576 -- widest window plus a margin
 local MIN_SCALE = 0.7
+local MIN_PORTRAIT_SCALE = 0.55
 local MAX_SCALE = 1.15
 
 local OUR_GUIS = {
@@ -20,6 +23,12 @@ local OUR_GUIS = {
 	Tutorial = true,
 	Sonar = true,
 	Shop = true,
+	Sell = true,
+	Inventory = true,
+	InventoryNote = true,
+	Arsenal = true,
+	Combat = true,
+	RareFind = true,
 }
 
 local UIScaleController = {}
@@ -28,8 +37,9 @@ local scales: { UIScale } = {}
 
 local function currentScale(): number
 	local camera = Workspace.CurrentCamera
-	local height = if camera then camera.ViewportSize.Y else DESIGN_HEIGHT
-	return math.clamp(height / DESIGN_HEIGHT, MIN_SCALE, MAX_SCALE)
+	local size = if camera then camera.ViewportSize else Vector2.new(DESIGN_WIDTH, DESIGN_HEIGHT)
+	local byHeight = math.clamp(size.Y / DESIGN_HEIGHT, MIN_SCALE, MAX_SCALE)
+	return math.max(math.min(byHeight, size.X / DESIGN_WIDTH), MIN_PORTRAIT_SCALE)
 end
 
 local function attach(gui: Instance)

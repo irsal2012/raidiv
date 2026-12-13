@@ -24,12 +24,29 @@
 --   ChooseDisplay        client -> server  (slot: string, relicId: string)
 --   TutorialState        server -> client  (step: string, relicsTaken: number)
 --   TutorialSkip         client -> server  ()
---   TutorialScare        server -> client  ()
 --   SonarPing            server -> client  (hits: { Types.SonarHit })
 --   ShopRequest          client -> server  ()
 --   ShopState            server -> client  (Types.ShopState)
 --   ShopBuyCosmetic      client -> server  (id: string)
 --   ShopEquip            client -> server  (id: string)
+--   ShopUnequip          client -> server  (slot: string)
+--   CosmeticEquipped     server -> client  (slot: string)   after a successful equip
+--   OpenSell             server -> client  (items: { Types.RelicItem })
+--   SellRelics           client -> server  (relicIds: { string })
+--   SellResult           server -> client  (sold: number, total: number, items: { Types.RelicItem })   what's left
+--   RequestInventory     client -> server  ()
+--   InventoryState       server -> client  (Types.InventoryState)
+--   OpenArsenal          server -> client  (tab: "weapons" | "powerups")
+--   ArsenalState         server -> client  (Types.ArsenalState)
+--   RequestArsenal       client -> server  ()
+--   BuyWeapon            client -> server  (id: string)
+--   EquipWeapon          client -> server  (id: string)
+--   BuyPowerUp           client -> server  (id: string)
+--   Attack               client -> server  (aim: Vector3)   direction only; the server finds the target
+--   FireStun             client -> server  (aim: Vector3)
+--   StunCooldown         server -> client  (seconds: number)
+--   CombatEvent          server -> client  (Types.CombatEvent)
+--   RareFind             server -> client  (finder: string, relicKey: string, mutation: string?, mine: boolean)
 --   DevGrant             client -> server  ()   Studio-only test Coins/Pearls
 --   DevWarden            client -> server  ()   Studio-only: summon the Warden in your room
 --   InviteSent           client -> server  (count: number)   analytics only
@@ -60,12 +77,29 @@ local NAMES = {
 	"ChooseDisplay",
 	"TutorialState",
 	"TutorialSkip",
-	"TutorialScare",
 	"SonarPing",
 	"ShopRequest",
 	"ShopState",
 	"ShopBuyCosmetic",
 	"ShopEquip",
+	"ShopUnequip",
+	"CosmeticEquipped",
+	"OpenSell",
+	"SellRelics",
+	"SellResult",
+	"RequestInventory",
+	"InventoryState",
+	"OpenArsenal",
+	"ArsenalState",
+	"RequestArsenal",
+	"BuyWeapon",
+	"EquipWeapon",
+	"BuyPowerUp",
+	"Attack",
+	"FireStun",
+	"StunCooldown",
+	"CombatEvent",
+	"RareFind",
 	"DevGrant",
 	"DevWarden",
 	"InviteSent",
